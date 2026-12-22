@@ -14,6 +14,7 @@ import { TermClaudeIcon, TerminalView } from "@/app/view/term/term";
 import { TermWshClient } from "@/app/view/term/term-wsh";
 import { VDomModel } from "@/app/view/vdom/vdom-model";
 import { WorkspaceLayoutModel } from "@/app/workspace/workspace-layout-model";
+import { t } from "@/i18n/i18n";
 import {
     atoms,
     createBlock,
@@ -41,7 +42,10 @@ import * as jotai from "jotai";
 import * as React from "react";
 import { getBlockingCommand } from "./shellblocking";
 import { computeTheme, DefaultTermTheme, isLikelyOnSameHost, trimTerminalSelection } from "./termutil";
-import { TermWrap, WebGLSupported } from "./termwrap";
+import { MainSessionId, TermWrap, WebGLSupported } from "./termwrap";
+
+const TermMeta_Sessions = "term:sessions";
+const TermMeta_ActiveSession = "term:activesession";
 
 export class TermViewModel implements ViewModel {
     viewType: string;
@@ -84,6 +88,9 @@ export class TermViewModel implements ViewModel {
     termDurableStatus: jotai.Atom<BlockJobStatusData | null>;
     termConfigedDurable: jotai.Atom<null | boolean>;
     searchAtoms?: SearchAtoms;
+    sessionsAtom: jotai.Atom<string[]>;
+    activeSessionIdAtom: jotai.Atom<string>;
+    sessionStatuses: Map<string, BlockControllerRuntimeStatus> = new Map();
 
     constructor({ blockId, nodeModel, tabModel }: ViewModelInitType) {
         this.viewType = "term";
@@ -93,6 +100,28 @@ export class TermViewModel implements ViewModel {
         DefaultRouter.registerRoute(makeFeBlockRouteId(blockId), this.termWshClient);
         this.nodeModel = nodeModel;
         this.blockAtom = WOS.getWaveObjectAtom<Block>(`block:${blockId}`);
+        this.sessionsAtom = jotai.atom((get) => {
+            const blockData = get(this.blockAtom);
+            const raw = blockData?.meta?.[TermMeta_Sessions];
+            const list: string[] = [];
+            if (Array.isArray(raw)) {
+                for (const sid of raw) {
+                    if (typeof sid === "string" && sid !== "" && sid !== MainSessionId && !list.includes(sid)) {
+                        list.push(sid);
+                    }
+                }
+            }
+            return [MainSessionId, ...list];
+        });
+        this.activeSessionIdAtom = jotai.atom((get) => {
+            const blockData = get(this.blockAtom);
+            const sessions = get(this.sessionsAtom);
+            const active = blockData?.meta?.[TermMeta_ActiveSession];
+            if (typeof active === "string" && sessions.includes(active)) {
+                return active;
+            }
+            return MainSessionId;
+        });
         this.vdomBlockId = jotai.atom((get) => {
             const blockData = get(this.blockAtom);
             return blockData?.meta?.["term:vdomblockid"];
@@ -132,7 +161,7 @@ export class TermViewModel implements ViewModel {
                     {
                         elemtype: "iconbutton",
                         icon: "square-terminal",
-                        title: "Switch back to Terminal",
+                        title: t("Switch back to Terminal"),
                         click: () => {
                             this.setTermMode("term");
                         },
@@ -145,7 +174,7 @@ export class TermViewModel implements ViewModel {
                 rtn.push({
                     elemtype: "iconbutton",
                     icon: "bolt",
-                    title: "Switch to Wave App",
+                    title: t("Switch to Wave App"),
                     click: () => {
                         this.setTermMode("vdom");
                     },
@@ -171,7 +200,7 @@ export class TermViewModel implements ViewModel {
                         icon: "refresh",
                         iconColor: "var(--success-color)",
                         iconSpin: true,
-                        title: "Restarting Command",
+                        title: t("Restarting Command"),
                         noAction: true,
                     });
                 } else {
@@ -182,7 +211,7 @@ export class TermViewModel implements ViewModel {
                                 elemtype: "iconbutton",
                                 icon: "check",
                                 iconColor: "var(--success-color)",
-                                title: "Command Exited Successfully",
+                                title: t("Command Exited Successfully"),
                                 noAction: true,
                             });
                         } else {
@@ -203,7 +232,7 @@ export class TermViewModel implements ViewModel {
                     elemtype: "textbutton",
                     text: "Multi Input ON",
                     className: "yellow !py-[2px] !px-[10px] text-[11px] font-[500]",
-                    title: "Input will be sent to all connected terminals (click to disable)",
+                    title: t("Input will be sent to all connected terminals (click to disable)"),
                     onClick: () => {
                         globalStore.set(this.tabModel.isTermMultiInput, false);
                     },
@@ -285,6 +314,19 @@ export class TermViewModel implements ViewModel {
             const isCmd = get(this.isCmdController);
             const rtn: IconButtonDecl[] = [];
 
+            // 块内多会话：普通 shell 块支持在同一个块里新建终端会话
+            if (blockData?.meta?.["controller"] == "shell") {
+                const durable = get(this.termConfigedDurable);
+                if (!durable) {
+                    rtn.push({
+                        elemtype: "iconbutton",
+                        icon: "plus",
+                        title: t("New Terminal Session"),
+                        click: () => fireAndForget(() => this.newSession()),
+                    });
+                }
+            }
+
             const isAIPanelOpen = get(WorkspaceLayoutModel.getInstance().panelVisibleAtom);
             if (isAIPanelOpen) {
                 const shellIntegrationButton = this.getShellIntegrationIconButton(get);
@@ -335,15 +377,27 @@ export class TermViewModel implements ViewModel {
             return get(controllerMetaAtom) == "cmd";
         });
         this.shellProcFullStatus = jotai.atom(null) as jotai.PrimitiveAtom<BlockControllerRuntimeStatus>;
-        const initialShellProcStatus = services.BlockService.GetControllerStatus(blockId);
-        initialShellProcStatus.then((rts) => {
-            this.updateShellProcStatus(rts);
+        const initialSessionId = globalStore.get(this.activeSessionIdAtom);
+        services.BlockService.GetControllerStatus(blockId, initialSessionId).then((rts) => {
+            if (globalStore.get(this.activeSessionIdAtom) === initialSessionId) {
+                this.updateShellProcStatus(rts);
+            }
         });
         this.shellProcStatusUnsubFn = waveEventSubscribeSingle({
             eventType: "controllerstatus",
             scope: WOS.makeORef("block", blockId),
             handler: (event) => {
-                this.updateShellProcStatus(event.data);
+                const rts = event.data as BlockControllerRuntimeStatus;
+                if (rts == null) {
+                    return;
+                }
+                // 块内多会话：按 sessionId 缓存所有会话状态，只有当前会话才更新界面状态
+                const eventSessionId = rts.sessionid ?? MainSessionId;
+                this.sessionStatuses.set(eventSessionId, rts);
+                if (eventSessionId !== globalStore.get(this.activeSessionIdAtom)) {
+                    return;
+                }
+                this.updateShellProcStatus(rts);
             },
         });
         this.shellProcStatus = jotai.atom((get) => {
@@ -411,7 +465,7 @@ export class TermViewModel implements ViewModel {
                 elemtype: "iconbutton",
                 icon,
                 className: "text-muted",
-                title: "No shell integration — Wave AI unable to run commands.",
+                title: t("No shell integration — Wave AI unable to run commands."),
                 noAction: true,
             };
         }
@@ -420,7 +474,7 @@ export class TermViewModel implements ViewModel {
                 elemtype: "iconbutton",
                 icon,
                 className: "text-accent",
-                title: "Shell ready — Wave AI can run commands in this terminal.",
+                title: t("Shell ready — Wave AI can run commands in this terminal."),
                 noAction: true,
             };
         }
@@ -455,7 +509,7 @@ export class TermViewModel implements ViewModel {
                 elemtype: "iconbutton",
                 icon: "microchip",
                 iconColor: "var(--error-color)",
-                title: "WebGL not supported",
+                title: t("WebGL not supported"),
                 noAction: true,
             };
         }
@@ -468,7 +522,7 @@ export class TermViewModel implements ViewModel {
                 elemtype: "iconbutton",
                 icon: "microchip",
                 iconColor: "var(--success-color)",
-                title: "WebGL enabled (click to disable)",
+                title: t("WebGL enabled (click to disable)"),
                 click: () => this.toggleWebGl(),
             };
         }
@@ -476,7 +530,7 @@ export class TermViewModel implements ViewModel {
             elemtype: "iconbutton",
             icon: "microchip",
             iconColor: "var(--secondary-text-color)",
-            title: "WebGL disabled (click to enable)",
+            title: t("WebGL disabled (click to enable)"),
             click: () => this.toggleWebGl(),
         };
     }
@@ -508,7 +562,87 @@ export class TermViewModel implements ViewModel {
 
     sendDataToController(data: string) {
         const b64data = stringToBase64(data);
-        RpcApi.ControllerInputCommand(TabRpcClient, { blockid: this.blockId, inputdata64: b64data });
+        const sessionId = globalStore.get(this.activeSessionIdAtom);
+        const sessionData = sessionId === MainSessionId ? {} : { sessionid: sessionId };
+        RpcApi.ControllerInputCommand(TabRpcClient, { blockid: this.blockId, inputdata64: b64data, ...sessionData });
+    }
+
+    // ---- 块内多会话（一个终端块内开多个终端）----
+    async setSessionsMeta(sessions: string[], activeSessionId: string) {
+        const extraSessions = sessions.filter((sid) => sid !== MainSessionId);
+        await RpcApi.SetMetaCommand(TabRpcClient, {
+            oref: WOS.makeORef("block", this.blockId),
+            meta: {
+                [TermMeta_Sessions]: extraSessions,
+                [TermMeta_ActiveSession]: activeSessionId === MainSessionId ? null : activeSessionId,
+            },
+        });
+    }
+
+    // 拉取某个会话的控制器状态（只应用到仍然激活的会话，避免切换竞态）
+    async refreshSessionStatus(sessionId: string): Promise<void> {
+        try {
+            const status = await services.BlockService.GetControllerStatus(this.blockId, sessionId);
+            if (status != null) {
+                this.sessionStatuses.set(sessionId, status);
+            }
+            if (globalStore.get(this.activeSessionIdAtom) !== sessionId || status == null) {
+                return;
+            }
+            globalStore.set(this.shellProcFullStatus, status);
+        } catch (e) {
+            console.log("error refreshing session status", sessionId, e);
+        }
+    }
+
+    async newSession(): Promise<void> {
+        try {
+            await this.newSessionInternal();
+        } catch (e) {
+            console.log("error creating terminal session", e);
+        }
+    }
+
+    private async newSessionInternal(): Promise<void> {
+        const term = this.termRef.current?.terminal;
+        const rtOpts: RuntimeOpts = { termsize: { rows: term?.rows ?? 25, cols: term?.cols ?? 80 } };
+        const sessionId = await RpcApi.ControllerCreateSessionCommand(
+            TabRpcClient,
+            { tabid: this.tabModel.tabId, blockid: this.blockId, rtopts: rtOpts },
+            null
+        );
+        const sessions = [...globalStore.get(this.sessionsAtom), sessionId];
+        await this.setSessionsMeta(sessions, sessionId);
+    }
+
+    async switchSession(sessionId: string): Promise<void> {
+        if (globalStore.get(this.activeSessionIdAtom) === sessionId) {
+            return;
+        }
+        const sessions = globalStore.get(this.sessionsAtom);
+        if (!sessions.includes(sessionId)) {
+            return;
+        }
+        await this.setSessionsMeta(sessions, sessionId);
+        // 先用已缓存的状态纠正 UI（避免切换瞬间状态停在 init 导致按 Enter 触发重启）
+        const cachedStatus = this.sessionStatuses.get(sessionId);
+        globalStore.set(this.shellProcFullStatus, cachedStatus ?? null);
+        await this.refreshSessionStatus(sessionId);
+    }
+
+    async closeSession(sessionId: string): Promise<void> {
+        if (sessionId === MainSessionId) {
+            return;
+        }
+        try {
+            await RpcApi.ControllerCloseSessionCommand(TabRpcClient, { blockid: this.blockId, sessionid: sessionId });
+        } catch (e) {
+            console.log("error closing session", sessionId, e);
+        }
+        const sessions = globalStore.get(this.sessionsAtom).filter((sid) => sid !== sessionId);
+        const activeSessionId = globalStore.get(this.activeSessionIdAtom);
+        const nextActive = activeSessionId === sessionId ? MainSessionId : activeSessionId;
+        await this.setSessionsMeta(sessions, nextActive);
     }
 
     setTermMode(mode: "term" | "vdom") {
@@ -791,7 +925,17 @@ export class TermViewModel implements ViewModel {
             return;
         }
         this.triggerRestartAtom();
-        await RpcApi.ControllerDestroyCommand(TabRpcClient, this.blockId);
+        const sessionId = globalStore.get(this.activeSessionIdAtom);
+        const sessionData = sessionId === MainSessionId ? {} : { sessionid: sessionId };
+        if (sessionId === MainSessionId) {
+            await RpcApi.ControllerDestroyCommand(TabRpcClient, this.blockId);
+        } else {
+            // 只重启当前附加会话，避免把主会话和其他会话一起杀掉
+            await RpcApi.ControllerDestroySessionCommand(TabRpcClient, {
+                blockid: this.blockId,
+                sessionid: sessionId,
+            });
+        }
         const termsize = {
             rows: this.termRef.current?.terminal?.rows,
             cols: this.termRef.current?.terminal?.cols,
@@ -801,6 +945,7 @@ export class TermViewModel implements ViewModel {
             blockid: this.blockId,
             forcerestart: true,
             rtopts: { termsize: termsize },
+            ...sessionData,
         });
     }
 
@@ -829,7 +974,7 @@ export class TermViewModel implements ViewModel {
 
         if (hasSelection) {
             menu.push({
-                label: "Copy",
+                label: t("Copy"),
                 click: () => {
                     if (selection) {
                         const text =
@@ -842,7 +987,7 @@ export class TermViewModel implements ViewModel {
             });
             menu.push({ type: "separator" });
             menu.push({
-                label: "Send to Wave AI",
+                label: t("Send to Wave AI"),
                 click: () => {
                     if (selection) {
                         const aiModel = WaveAIModel.getInstance();
@@ -880,7 +1025,7 @@ export class TermViewModel implements ViewModel {
                     },
                 });
                 menu.push({
-                    label: "Open URL in External Browser",
+                    label: t("Open URL in External Browser"),
                     click: () => {
                         getApi().openExternal(hoveredURL.toString());
                     },
@@ -890,7 +1035,7 @@ export class TermViewModel implements ViewModel {
         }
 
         menu.push({
-            label: "Paste",
+            label: t("Paste"),
             click: () => {
                 getApi().nativePaste();
             },
@@ -937,7 +1082,7 @@ export class TermViewModel implements ViewModel {
 
         const fullMenu: ContextMenuItem[] = [];
         fullMenu.push({
-            label: "Split Horizontally",
+            label: t("Split Horizontally"),
             click: () => {
                 const blockData = globalStore.get(this.blockAtom);
                 const blockDef: BlockDef = {
@@ -947,7 +1092,7 @@ export class TermViewModel implements ViewModel {
             },
         });
         fullMenu.push({
-            label: "Split Vertically",
+            label: t("Split Vertically"),
             click: () => {
                 const blockData = globalStore.get(this.blockAtom);
                 const blockDef: BlockDef = {
@@ -964,7 +1109,7 @@ export class TermViewModel implements ViewModel {
 
         if (canShowFileBrowser) {
             fullMenu.push({
-                label: "File Browser",
+                label: t("File Browser"),
                 click: () => {
                     const blockData = globalStore.get(this.blockAtom);
                     const connection = blockData?.meta?.connection;
@@ -984,7 +1129,7 @@ export class TermViewModel implements ViewModel {
         }
 
         fullMenu.push({
-            label: "Save Session As...",
+            label: t("Save Session As..."),
             click: () => {
                 if (this.termRef.current) {
                     const content = this.termRef.current.getScrollbackContent();
@@ -1022,14 +1167,14 @@ export class TermViewModel implements ViewModel {
             };
         });
         submenu.unshift({
-            label: "Default",
+            label: t("Default"),
             type: "checkbox",
             checked: curThemeName == null,
             click: () => this.setTerminalTheme(null),
         });
         const transparencySubMenu: ContextMenuItem[] = [];
         transparencySubMenu.push({
-            label: "Default",
+            label: t("Default"),
             type: "checkbox",
             checked: transparencyMeta == null,
             click: () => {
@@ -1040,7 +1185,7 @@ export class TermViewModel implements ViewModel {
             },
         });
         transparencySubMenu.push({
-            label: "Transparent Background",
+            label: t("Transparent Background"),
             type: "checkbox",
             checked: transparencyMeta == 0.5,
             click: () => {
@@ -1051,7 +1196,7 @@ export class TermViewModel implements ViewModel {
             },
         });
         transparencySubMenu.push({
-            label: "No Transparency",
+            label: t("No Transparency"),
             type: "checkbox",
             checked: transparencyMeta == 0,
             click: () => {
@@ -1088,6 +1233,39 @@ export class TermViewModel implements ViewModel {
                 });
             },
         });
+        // 回滚行数（滚动历史长度）预设，写入块 meta term:scrollback
+        const scrollbackMeta = blockData?.meta?.["term:scrollback"] as number | null | undefined;
+        const defaultScrollback = globalStore.get(getSettingsKeyAtom("term:scrollback")) ?? 10000;
+        const scrollbackPresets = [1000, 2000, 5000, 10000, 20000, 50000];
+        const scrollbackSubmenu: ContextMenuItem[] = [
+            {
+                label: t("Default ({value})", { value: String(defaultScrollback) }),
+                type: "checkbox",
+                checked: scrollbackMeta == null,
+                click: () => {
+                    RpcApi.SetMetaCommand(TabRpcClient, {
+                        oref: WOS.makeORef("block", this.blockId),
+                        meta: { "term:scrollback": null },
+                    });
+                },
+            },
+            ...scrollbackPresets.map((value) => ({
+                label: `${value}`,
+                type: "checkbox" as const,
+                checked: scrollbackMeta === value,
+                click: () => {
+                    RpcApi.SetMetaCommand(TabRpcClient, {
+                        oref: WOS.makeORef("block", this.blockId),
+                        meta: { "term:scrollback": value },
+                    });
+                },
+            })),
+        ];
+        fullMenu.push({
+            label: t("Scrollback Lines"),
+            submenu: scrollbackSubmenu,
+        });
+
         const overrideCursor = blockData?.meta?.["term:cursor"] as string | null | undefined;
         const overrideCursorBlink = blockData?.meta?.["term:cursorblink"] as boolean | null | undefined;
         const isCursorDefault = overrideCursor == null && overrideCursorBlink == null;
@@ -1096,7 +1274,7 @@ export class TermViewModel implements ViewModel {
         const effectiveCursorBlink = overrideCursorBlink === true;
         const cursorSubMenu: ContextMenuItem[] = [
             {
-                label: "Default",
+                label: t("Default"),
                 type: "checkbox",
                 checked: isCursorDefault,
                 click: () => {
@@ -1107,7 +1285,7 @@ export class TermViewModel implements ViewModel {
                 },
             },
             {
-                label: "Block",
+                label: t("Block"),
                 type: "checkbox",
                 checked: !isCursorDefault && effectiveCursor === "block" && !effectiveCursorBlink,
                 click: () => {
@@ -1118,7 +1296,7 @@ export class TermViewModel implements ViewModel {
                 },
             },
             {
-                label: "Block (Blinking)",
+                label: t("Block (Blinking)"),
                 type: "checkbox",
                 checked: !isCursorDefault && effectiveCursor === "block" && effectiveCursorBlink,
                 click: () => {
@@ -1129,7 +1307,7 @@ export class TermViewModel implements ViewModel {
                 },
             },
             {
-                label: "Bar",
+                label: t("Bar"),
                 type: "checkbox",
                 checked: !isCursorDefault && effectiveCursor === "bar" && !effectiveCursorBlink,
                 click: () => {
@@ -1140,7 +1318,7 @@ export class TermViewModel implements ViewModel {
                 },
             },
             {
-                label: "Bar (Blinking)",
+                label: t("Bar (Blinking)"),
                 type: "checkbox",
                 checked: !isCursorDefault && effectiveCursor === "bar" && effectiveCursorBlink,
                 click: () => {
@@ -1151,7 +1329,7 @@ export class TermViewModel implements ViewModel {
                 },
             },
             {
-                label: "Underline",
+                label: t("Underline"),
                 type: "checkbox",
                 checked: !isCursorDefault && effectiveCursor === "underline" && !effectiveCursorBlink,
                 click: () => {
@@ -1162,7 +1340,7 @@ export class TermViewModel implements ViewModel {
                 },
             },
             {
-                label: "Underline (Blinking)",
+                label: t("Underline (Blinking)"),
                 type: "checkbox",
                 checked: !isCursorDefault && effectiveCursor === "underline" && effectiveCursorBlink,
                 click: () => {
@@ -1174,26 +1352,26 @@ export class TermViewModel implements ViewModel {
             },
         ];
         fullMenu.push({
-            label: "Themes",
+            label: t("Themes"),
             submenu: submenu,
         });
         fullMenu.push({
-            label: "Font Size",
+            label: t("Font Size"),
             submenu: fontSizeSubMenu,
         });
         fullMenu.push({
-            label: "Cursor",
+            label: t("Cursor"),
             submenu: cursorSubMenu,
         });
         fullMenu.push({
-            label: "Transparency",
+            label: t("Transparency"),
             submenu: transparencySubMenu,
         });
         fullMenu.push({ type: "separator" });
         const advancedSubmenu: ContextMenuItem[] = [];
         const allowBracketedPaste = blockData?.meta?.["term:allowbracketedpaste"];
         advancedSubmenu.push({
-            label: "Allow Bracketed Paste Mode",
+            label: t("Allow Bracketed Paste Mode"),
             submenu: [
                 {
                     label: "Default (" + (defaultAllowBracketedPaste ? "On" : "Off") + ")",
@@ -1207,7 +1385,7 @@ export class TermViewModel implements ViewModel {
                     },
                 },
                 {
-                    label: "On",
+                    label: t("On"),
                     type: "checkbox",
                     checked: allowBracketedPaste === true,
                     click: () => {
@@ -1218,7 +1396,7 @@ export class TermViewModel implements ViewModel {
                     },
                 },
                 {
-                    label: "Off",
+                    label: t("Off"),
                     type: "checkbox",
                     checked: allowBracketedPaste === false,
                     click: () => {
@@ -1231,15 +1409,15 @@ export class TermViewModel implements ViewModel {
             ],
         });
         advancedSubmenu.push({
-            label: "Force Restart Controller",
+            label: t("Force Restart Controller"),
             click: () => fireAndForget(() => this.forceRestartController()),
         });
         const isClearOnStart = blockData?.meta?.["cmd:clearonstart"];
         advancedSubmenu.push({
-            label: "Clear Output On Restart",
+            label: t("Clear Output On Restart"),
             submenu: [
                 {
-                    label: "On",
+                    label: t("On"),
                     type: "checkbox",
                     checked: isClearOnStart,
                     click: () => {
@@ -1250,7 +1428,7 @@ export class TermViewModel implements ViewModel {
                     },
                 },
                 {
-                    label: "Off",
+                    label: t("Off"),
                     type: "checkbox",
                     checked: !isClearOnStart,
                     click: () => {
@@ -1264,10 +1442,10 @@ export class TermViewModel implements ViewModel {
         });
         const runOnStart = blockData?.meta?.["cmd:runonstart"];
         advancedSubmenu.push({
-            label: "Run On Startup",
+            label: t("Run On Startup"),
             submenu: [
                 {
-                    label: "On",
+                    label: t("On"),
                     type: "checkbox",
                     checked: runOnStart,
                     click: () => {
@@ -1278,7 +1456,7 @@ export class TermViewModel implements ViewModel {
                     },
                 },
                 {
-                    label: "Off",
+                    label: t("Off"),
                     type: "checkbox",
                     checked: !runOnStart,
                     click: () => {
@@ -1292,10 +1470,10 @@ export class TermViewModel implements ViewModel {
         });
         const debugConn = blockData?.meta?.["term:conndebug"];
         advancedSubmenu.push({
-            label: "Debug Connection",
+            label: t("Debug Connection"),
             submenu: [
                 {
-                    label: "Off",
+                    label: t("Off"),
                     type: "checkbox",
                     checked: !debugConn,
                     click: () => {
@@ -1306,7 +1484,7 @@ export class TermViewModel implements ViewModel {
                     },
                 },
                 {
-                    label: "Info",
+                    label: t("Info"),
                     type: "checkbox",
                     checked: debugConn == "info",
                     click: () => {
@@ -1317,7 +1495,7 @@ export class TermViewModel implements ViewModel {
                     },
                 },
                 {
-                    label: "Verbose",
+                    label: t("Verbose"),
                     type: "checkbox",
                     checked: debugConn == "debug",
                     click: () => {
@@ -1333,20 +1511,20 @@ export class TermViewModel implements ViewModel {
         const isDurable = globalStore.get(getBlockTermDurableAtom(this.blockId));
         if (isDurable) {
             advancedSubmenu.push({
-                label: "Session Durability",
+                label: t("Session Durability"),
                 submenu: [
                     {
-                        label: "Restart Session in Standard Mode",
+                        label: t("Restart Session in Standard Mode"),
                         click: () => fireAndForget(() => this.restartSessionWithDurability(false)),
                     },
                 ],
             });
         } else if (isDurable === false) {
             advancedSubmenu.push({
-                label: "Session Durability",
+                label: t("Session Durability"),
                 submenu: [
                     {
-                        label: "Restart Session in Durable Mode",
+                        label: t("Restart Session in Durable Mode"),
                         click: () => fireAndForget(() => this.restartSessionWithDurability(true)),
                     },
                 ],
@@ -1354,13 +1532,13 @@ export class TermViewModel implements ViewModel {
         }
 
         fullMenu.push({
-            label: "Advanced",
+            label: t("Advanced"),
             submenu: advancedSubmenu,
         });
         if (blockData?.meta?.["term:vdomtoolbarblockid"]) {
             fullMenu.push({ type: "separator" });
             fullMenu.push({
-                label: "Close Toolbar",
+                label: t("Close Toolbar"),
                 click: () => {
                     RpcApi.DeleteSubBlockCommand(TabRpcClient, { blockid: blockData.meta["term:vdomtoolbarblockid"] });
                 },

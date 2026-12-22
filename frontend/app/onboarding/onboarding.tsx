@@ -20,6 +20,7 @@ import { atom, PrimitiveAtom, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import { useEffect, useRef, useState } from "react";
 import { debounce } from "throttle-debounce";
+import { t } from "@/i18n/i18n";
 
 // Page flow:
 //   init -> (telemetry enabled) -> features
@@ -85,7 +86,7 @@ const InitPage = ({
                 <div className={`${isCompact ? "" : "mb-2.5"} flex justify-center`}>
                     <Logo />
                 </div>
-                <div className="text-center text-[25px] font-normal text-foreground">Welcome to Wave Terminal</div>
+                <div className="text-center text-[25px] font-normal text-foreground">{t("Welcome to Wave Terminal")}</div>
             </header>
             <OverlayScrollbarsComponent
                 className="flex-1 overflow-y-auto min-h-0"
@@ -105,9 +106,9 @@ const InitPage = ({
                             </a>
                         </div>
                         <div className="flex flex-col items-start gap-1 flex-1">
-                            <div className="text-foreground text-base leading-[18px]">Support us on GitHub</div>
+                            <div className="text-foreground text-base leading-[18px]">{t("Support us on GitHub")}</div>
                             <div className="text-secondary leading-5">
-                                We're <i>open source</i>, <i>open-model</i>, and committed to providing a free terminal
+                                We're <i>{t("open source")}</i>, <i>{t("open-model")}</i>, and committed to providing a free terminal
                                 for individual users. Please show your support by giving us a star on{" "}
                                 <a
                                     target="_blank"
@@ -214,7 +215,7 @@ const NoTelemetryStarPage = ({ isCompact }: { isCompact: boolean }) => {
             >
                 <div className="flex flex-col items-center gap-6 w-full mb-2 unselectable">
                     <div className="text-center text-secondary leading-relaxed max-w-md">
-                        <p className="mb-4">No problem, we respect your privacy.</p>
+                        <p className="mb-4">{t("No problem, we respect your privacy.")}</p>
                         <p className="mb-4">
                             But, without usage data, we're flying blind. A GitHub star helps us know Wave is useful and
                             worth maintaining.

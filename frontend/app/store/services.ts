@@ -26,7 +26,7 @@ export class BlockServiceType {
     CleanupOrphanedBlocks(tabId: string): Promise<void> {
         return callBackendService(this?.waveEnv, "block", "CleanupOrphanedBlocks", Array.from(arguments))
     }
-    GetControllerStatus(arg2: string): Promise<BlockControllerRuntimeStatus> {
+    GetControllerStatus(arg2: string, arg3: string): Promise<BlockControllerRuntimeStatus> {
         return callBackendService(this?.waveEnv, "block", "GetControllerStatus", Array.from(arguments))
     }
 

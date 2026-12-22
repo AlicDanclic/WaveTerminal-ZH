@@ -4,11 +4,16 @@
 package wshremote
 
 import (
+	"fmt"
 	"log"
+	"os"
+	"runtime"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/shirou/gopsutil/v4/cpu"
+	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/mem"
 	"github.com/wavetermdev/waveterm/pkg/wps"
 	"github.com/wavetermdev/waveterm/pkg/wshrpc"
@@ -46,12 +51,99 @@ func getMemData(values map[string]float64) {
 	values["mem:free"] = float64(memData.Free) / BYTES_PER_GB
 }
 
+// primaryDiskPath 返回系统主盘路径（Windows 用 SystemDrive，其它用 "/"）
+func primaryDiskPath() string {
+	if runtime.GOOS == "windows" {
+		drive := os.Getenv("SystemDrive")
+		if drive == "" {
+			drive = "C:"
+		}
+		return drive + `\\`
+	}
+	return "/"
+}
+
+// isPseudoMount 过滤掉伪文件系统（tmpfs/overlay/snap 等），只保留真实存储
+func isPseudoMount(fsType string, mountPoint string) bool {
+	switch fsType {
+	case "tmpfs", "devtmpfs", "proc", "sysfs", "overlay", "squashfs", "ramfs",
+		"autofs", "cgroup", "cgroup2", "debugfs", "tracefs", "securityfs", "pstore",
+		"configfs", "fusectl", "mqueue", "hugetlbfs", "bpf", "nsfs":
+		return true
+	}
+	// Linux 上 /snap/*、/var/lib/docker/* 是挂载出来的只读镜像，统计意义不大
+	if strings.HasPrefix(mountPoint, "/snap/") || strings.HasPrefix(mountPoint, "/var/lib/docker/") {
+		return true
+	}
+	return false
+}
+
+// getDiskData 上报「聚合根分区 + 每个真实挂载点」的存储占用。
+//
+//	disk:total / disk:used / disk:free / disk:percent        —— 所有挂载点求和（保持向后兼容）
+//	disk:<i>:total / disk:<i>:used / disk:<i>:free / disk:<i>:percent —— 第 i 个挂载点
+//
+// 挂载点名称通过 TimeSeriesData.Labels 下发（如 "disk:0" -> "/data (450GB)"）。
+func getDiskData(values map[string]float64, labels map[string]string) {
+	partitions, err := disk.Partitions(false)
+	if err != nil || len(partitions) == 0 {
+		return
+	}
+	var sumTotal, sumUsed, sumFree float64
+	idx := 0
+	emit := func(mountPoint string, usage *disk.UsageStat) {
+		totalGb := float64(usage.Total) / BYTES_PER_GB
+		usedGb := float64(usage.Used) / BYTES_PER_GB
+		freeGb := float64(usage.Free) / BYTES_PER_GB
+		values[fmt.Sprintf("disk:%d:total", idx)] = totalGb
+		values[fmt.Sprintf("disk:%d:used", idx)] = usedGb
+		values[fmt.Sprintf("disk:%d:free", idx)] = freeGb
+		values[fmt.Sprintf("disk:%d:percent", idx)] = usage.UsedPercent
+		if labels != nil {
+			labels[fmt.Sprintf("disk:%d", idx)] = fmt.Sprintf("%s (%.0fGB)", mountPoint, totalGb)
+			labels[fmt.Sprintf("disk:%d:used", idx)] = fmt.Sprintf("%s 已用", mountPoint)
+		}
+		sumTotal += totalGb
+		sumUsed += usedGb
+		sumFree += freeGb
+		idx++
+	}
+	for _, part := range partitions {
+		if isPseudoMount(part.Fstype, part.Mountpoint) {
+			continue
+		}
+		usage, usageErr := disk.Usage(part.Mountpoint)
+		if usageErr != nil || usage == nil || usage.Total == 0 {
+			continue
+		}
+		emit(part.Mountpoint, usage)
+	}
+	if idx == 0 {
+		// 兜底：所有分区都被过滤/枚举失败（容器 overlay、云镜像、Windows 特殊卷）
+		// 时，至少把根分区/系统盘上报出去，避免前端出现「灰条无值」。
+		if rootUsage, rootErr := disk.Usage(primaryDiskPath()); rootErr == nil && rootUsage != nil && rootUsage.Total > 0 {
+			emit(primaryDiskPath(), rootUsage)
+		}
+	}
+	if idx == 0 {
+		return
+	}
+	values["disk:total"] = sumTotal
+	values["disk:used"] = sumUsed
+	values["disk:free"] = sumFree
+	if sumTotal > 0 {
+		values["disk:percent"] = (sumUsed / sumTotal) * 100
+	}
+}
+
 func generateSingleServerData(client *wshutil.WshRpc, connName string) {
 	now := time.Now()
 	values := make(map[string]float64)
+	labels := make(map[string]string)
 	getCpuData(values)
 	getMemData(values)
-	tsData := wshrpc.TimeSeriesData{Ts: now.UnixMilli(), Values: values}
+	getDiskData(values, labels)
+	tsData := wshrpc.TimeSeriesData{Ts: now.UnixMilli(), Values: values, Labels: labels}
 	event := wps.WaveEvent{
 		Event:   wps.Event_SysInfo,
 		Scopes:  []string{connName},

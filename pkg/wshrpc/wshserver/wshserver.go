@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/skratchdot/open-golang/open"
 	"github.com/wavetermdev/waveterm/pkg/aiusechat"
 	"github.com/wavetermdev/waveterm/pkg/aiusechat/chatstore"
@@ -314,7 +315,7 @@ func (ws *WshServer) ControllerDestroyCommand(ctx context.Context, blockId strin
 func (ws *WshServer) ControllerResyncCommand(ctx context.Context, data wshrpc.CommandControllerResyncData) error {
 	ctx = genconn.ContextWithConnData(ctx, data.BlockId)
 	ctx = termCtxWithLogBlockId(ctx, data.BlockId)
-	return blockcontroller.ResyncController(ctx, data.TabId, data.BlockId, data.RtOpts, data.ForceRestart)
+	return blockcontroller.ResyncController(ctx, data.TabId, data.BlockId, data.SessionId, data.RtOpts, data.ForceRestart)
 }
 
 func (ws *WshServer) ControllerInputCommand(ctx context.Context, data wshrpc.CommandBlockInputData) error {
@@ -330,7 +331,37 @@ func (ws *WshServer) ControllerInputCommand(ctx context.Context, data wshrpc.Com
 		}
 		inputUnion.InputData = inputBuf[:nw]
 	}
-	return blockcontroller.SendInput(data.BlockId, inputUnion)
+	return blockcontroller.SendInputToSession(data.BlockId, data.SessionId, inputUnion)
+}
+
+func (ws *WshServer) ControllerCreateSessionCommand(ctx context.Context, data wshrpc.CommandControllerCreateSessionData) (string, error) {
+	if data.BlockId == "" {
+		return "", fmt.Errorf("blockid is required")
+	}
+	sessionId := data.SessionId
+	if sessionId == "" {
+		sessionId = "s" + uuid.NewString()[:8]
+	}
+	rtOpts := data.RtOpts
+	if rtOpts == nil {
+		rtOpts = &waveobj.RuntimeOpts{TermSize: waveobj.TermSize{Rows: 25, Cols: 80}}
+	}
+	return blockcontroller.CreateSession(ctx, data.TabId, data.BlockId, sessionId, rtOpts)
+}
+
+func (ws *WshServer) ControllerDestroySessionCommand(ctx context.Context, data wshrpc.CommandControllerCloseSessionData) error {
+	if data.BlockId == "" {
+		return fmt.Errorf("blockid is required")
+	}
+	blockcontroller.DestroySessionController(data.BlockId, data.SessionId)
+	return nil
+}
+
+func (ws *WshServer) ControllerCloseSessionCommand(ctx context.Context, data wshrpc.CommandControllerCloseSessionData) error {
+	if data.BlockId == "" || data.SessionId == "" {
+		return fmt.Errorf("blockid and sessionid are required")
+	}
+	return blockcontroller.CloseSession(ctx, data.BlockId, data.SessionId)
 }
 
 func (ws *WshServer) ControllerAppendOutputCommand(ctx context.Context, data wshrpc.CommandControllerAppendOutputData) error {
@@ -339,7 +370,7 @@ func (ws *WshServer) ControllerAppendOutputCommand(ctx context.Context, data wsh
 	if err != nil {
 		return fmt.Errorf("error decoding output data: %w", err)
 	}
-	err = blockcontroller.HandleAppendBlockFile(data.BlockId, wavebase.BlockFile_Term, outputBuf[:nw])
+	err = blockcontroller.HandleAppendBlockFile(data.BlockId, blockcontroller.TermFileNameForSession(data.SessionId), outputBuf[:nw])
 	if err != nil {
 		return fmt.Errorf("error appending to block file: %w", err)
 	}

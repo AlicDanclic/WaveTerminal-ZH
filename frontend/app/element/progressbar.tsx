@@ -1,6 +1,7 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { t } from "@/i18n/i18n";
 import { boundNumber } from "@/util/util";
 import "./progressbar.scss";
 
@@ -9,7 +10,7 @@ type ProgressBarProps = {
     label?: string;
 };
 
-const ProgressBar = ({ progress, label = "Progress" }: ProgressBarProps) => {
+const ProgressBar = ({ progress, label = t("Progress") }: ProgressBarProps) => {
     const progressWidth = boundNumber(progress, 0, 100);
 
     return (

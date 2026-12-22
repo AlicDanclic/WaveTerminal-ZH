@@ -323,7 +323,19 @@ func IsWshVersionUpToDate(logCtx context.Context, wshVersionLine string) (bool, 
 	}
 	clientVersion := parts[1]
 	expectedVersion := fmt.Sprintf("v%s", wavebase.WaveVersion)
-	if semver.Compare(clientVersion, expectedVersion) < 0 {
+	versionCmp := semver.Compare(clientVersion, expectedVersion)
+	if versionCmp < 0 {
+		return false, clientVersion, "", nil
+	}
+	if versionCmp > 0 {
+		// 远端比本地新，不要去覆盖它
+		return true, clientVersion, "", nil
+	}
+	// 版本号相同的情况下：旧版 wsh 不报构建戳（ClientVersion 里没有 "+b"），
+	// 无法区分是不是本次构建，这种情况强制重装一次；
+	// 已经带构建戳的 wsh 只按 semver 判断，避免每次连接都重复安装。
+	hasBuildStamp := strings.Contains(clientVersion, "+b")
+	if !hasBuildStamp {
 		return false, clientVersion, "", nil
 	}
 	return true, clientVersion, "", nil
@@ -909,9 +921,10 @@ func (conn *SSHConn) tryEnableWsh(ctx context.Context, clientDisplayName string)
 			return WshCheckResult{NoWshReason: "error starting connserver", NoWshCode: NoWshCode_PostInstallStartError, WshError: err}
 		}
 		if needsInstall {
-			conn.Infof(ctx, "conn server not installed correctly (after install)\n")
-			err = fmt.Errorf("conn server not installed correctly (after install)")
-			return WshCheckResult{NoWshReason: "connserver not installed properly", NoWshCode: NoWshCode_InstallVerifyError, WshError: err}
+			// 安装后仍判定需要安装（版本串格式不一致等）：不要禁用 wsh，
+			// 否则整条连接会失去 RPC 路由（表现为 no route for conn:xxx / 文件读写失败）。
+			conn.Infof(ctx, "conn server version still not matching after install (keeping wsh enabled)\n")
+			return WshCheckResult{WshEnabled: true, ClientVersion: clientVersion}
 		}
 		return WshCheckResult{WshEnabled: true, ClientVersion: clientVersion}
 	} else {

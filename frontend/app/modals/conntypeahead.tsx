@@ -15,6 +15,7 @@ import {
 import { globalRefocusWithTimeout } from "@/app/store/keymodel";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
+import { t } from "@/i18n/i18n";
 import { NodeModel } from "@/layout/index";
 import * as keyutil from "@/util/keyutil";
 import * as util from "@/util/util";
@@ -162,7 +163,7 @@ function getLocalSuggestions(
             icon: "laptop",
             iconColor: "var(--grey-text-color)",
             value: "local:gitbash",
-            label: "Git Bash",
+            label: t("Git Bash"),
             current: connection === "local:gitbash",
         });
     }
@@ -173,7 +174,7 @@ function getLocalSuggestions(
         return null;
     }
     const localSuggestions: SuggestionConnectionScope = {
-        headerText: "Local",
+        headerText: t("Local"),
         items: sortedSuggestionItems,
     };
     return localSuggestions;
@@ -194,7 +195,7 @@ function getRemoteSuggestions(
         return null;
     }
     const remoteSuggestions: SuggestionConnectionScope = {
-        headerText: "Remote",
+        headerText: t("Remote"),
         items: sortedSuggestionItems,
     };
     return remoteSuggestions;
@@ -239,7 +240,7 @@ function getConnectionsEditItem(
         icon: "gear",
         iconColor: "var(--grey-text-color)",
         value: "Edit Connections",
-        label: "Edit Connections",
+        label: t("Edit Connections"),
         onSelect: () => {
             util.fireAndForget(async () => {
                 globalStore.set(changeConnModalAtom, false);
@@ -486,7 +487,7 @@ const ChangeConnectionBlockModal = React.memo(
                 onKeyDown={(e) => keyutil.keydownWrapper(handleTypeAheadKeyDown)(e)}
                 onChange={(current: string) => setConnSelected(current)}
                 value={connSelected}
-                label="Connect to (username@host)..."
+                label={t("Connect to (username@host)...")}
                 onClickBackdrop={() => globalStore.set(changeConnModalAtom, false)}
             />
         );

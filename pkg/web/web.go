@@ -4,6 +4,7 @@
 package web
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -249,50 +250,100 @@ func handleLocalStreamFile(w http.ResponseWriter, r *http.Request, path string, 
 	}
 }
 
-func handleStreamFileFromReader(w http.ResponseWriter, r *http.Request, path string, no404 bool) error {
-	startTime := time.Now()
-	rangeHeader := r.Header.Get("Range")
-	log.Printf("stream-file path=%q range=%q\n", path, rangeHeader)
-
-	writerRouteId, err := wshfs.GetConnectionRouteId(r.Context(), path)
+// openFileStream 打开一个（可带字节区间）的文件流。
+// 单文件下载、目录打包下载、图片预览都走这里，保证「声明长度」与「实际读取」一致。
+// 调用方负责 Close 返回的 reader。
+func openFileStream(ctx context.Context, path string, byteRange string) (io.ReadCloser, *wshrpc.FileInfo, error) {
+	writerRouteId, err := wshfs.GetConnectionRouteId(ctx, path)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-
-	byteRange := ""
-	if rangeHeader != "" {
-		stripped := strings.TrimPrefix(rangeHeader, "bytes=")
-		br, parseErr := fileutil.ParseByteRange(stripped)
-		if parseErr != nil || br.All {
-			http.Error(w, "invalid range", http.StatusRequestedRangeNotSatisfiable)
-			return nil
-		}
-		byteRange = stripped
-	}
-
 	bareRpc := wshclient.GetBareRpcClient()
 	readerRouteId := wshclient.GetBareRpcClientRouteId()
 	reader, streamMeta := bareRpc.StreamBroker.CreateStreamReader(readerRouteId, writerRouteId, 256*1024)
-	defer reader.Close()
 	go func() {
-		<-r.Context().Done()
+		// 请求中断（用户取消下载）时及时释放远端流
+		<-ctx.Done()
 		reader.Close()
 	}()
-
 	data := wshrpc.CommandFileStreamData{
 		Info:       &wshrpc.FileInfo{Path: path},
 		ByteRange:  byteRange,
 		StreamMeta: *streamMeta,
 	}
-	fileInfo, err := wshfs.FileStream(r.Context(), data)
+	fileInfo, err := wshfs.FileStream(ctx, data)
 	if err != nil {
+		reader.Close()
+		return nil, nil, err
+	}
+	return reader, fileInfo, nil
+}
+
+// streamRange 是 stream-file 最终要输出的字节区间（End 为 inclusive）。
+// 单独抽成纯函数以便单测：历史上 Content-Length 直接用请求里的 End（未按文件大小夹紧），
+// 而实际只能流出真实文件大小的字节，于是「响应头声明长度 > 实际 body」，
+// 下载器拿到的就是残缺/坏文件（甚至是 0 字节）。
+type streamRange struct {
+	Partial bool // true 表示返回 206
+	Start   int64
+	End     int64 // inclusive
+	Length  int64
+}
+
+// resolveStreamRange 按 HTTP Range 语义 + 真实文件大小计算最终区间。
+// ok=false 表示需要回 416（Range 非法 / 越界 / 无法解析）。
+func resolveStreamRange(size int64, rangeHeader string) (sr streamRange, ok bool) {
+	sr = streamRange{Partial: false, Start: 0, End: size - 1, Length: size}
+	if size == 0 {
+		sr.Length = 0
+	}
+	if rangeHeader == "" {
+		return sr, true
+	}
+	stripped := strings.TrimPrefix(strings.TrimSpace(rangeHeader), "bytes=")
+	// bytes=-N：取末尾 N 字节
+	if strings.HasPrefix(stripped, "-") {
+		n, err := strconv.ParseInt(stripped[1:], 10, 64)
+		if err != nil || n <= 0 || size == 0 {
+			return streamRange{}, false
+		}
+		start := size - n
+		if start < 0 {
+			start = 0
+		}
+		return streamRange{Partial: true, Start: start, End: size - 1, Length: size - start}, true
+	}
+	br, err := fileutil.ParseByteRange(stripped)
+	if err != nil || br.All {
+		return streamRange{}, false
+	}
+	if size == 0 || br.Start >= size {
+		return streamRange{}, false
+	}
+	end := size - 1
+	if !br.OpenEnd && br.End < end {
+		end = br.End
+	}
+	return streamRange{Partial: true, Start: br.Start, End: end, Length: end - br.Start + 1}, true
+}
+
+func handleStreamFileFromReader(w http.ResponseWriter, r *http.Request, path string, no404 bool) error {
+	startTime := time.Now()
+	rangeHeader := r.Header.Get("Range")
+	log.Printf("stream-file path=%q range=%q\n", path, rangeHeader)
+
+	// 先 stat：拿到准确大小 / 类型 / 是否存在，再决定 200 还是 206，
+	// 并保证 404 / 目录 在开流之前处理（否则会把错误文本当成文件内容存盘）。
+	fileInfo, statErr := wshfs.Stat(r.Context(), path)
+	if statErr != nil {
+		log.Printf("stream-file stat-error path=%q err=%v\n", path, statErr)
 		if no404 {
 			serveTransparentGIF(w)
 			return nil
 		}
-		return err
+		return statErr
 	}
-	if fileInfo.NotFound {
+	if fileInfo == nil || fileInfo.NotFound {
 		if no404 {
 			serveTransparentGIF(w)
 			return nil
@@ -304,27 +355,65 @@ func handleStreamFileFromReader(w http.ResponseWriter, r *http.Request, path str
 		http.Error(w, fmt.Sprintf("cannot stream directory: %q", path), http.StatusBadRequest)
 		return nil
 	}
-	log.Printf("stream-file headers-ready path=%q time-to-headers=%v\n", path, time.Since(startTime))
-	w.Header().Set(ContentTypeHeaderKey, fileInfo.MimeType)
-	w.Header().Set("Accept-Ranges", "bytes")
-	if byteRange != "" {
-		br, _ := fileutil.ParseByteRange(byteRange)
-		var rangeEnd int64
-		if br.OpenEnd {
-			rangeEnd = fileInfo.Size - 1
-		} else {
-			rangeEnd = br.End
+
+	sr, rangeOK := resolveStreamRange(fileInfo.Size, rangeHeader)
+	if !rangeOK {
+		log.Printf("stream-file bad-range path=%q range=%q size=%d\n", path, rangeHeader, fileInfo.Size)
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", fileInfo.Size))
+		http.Error(w, "range outside of file", http.StatusRequestedRangeNotSatisfiable)
+		return nil
+	}
+	// 发给远端/本地的读取区间与 Content-Length 严格一致（inclusive end）
+	dataRange := ""
+	if sr.Partial {
+		dataRange = fmt.Sprintf("%d-%d", sr.Start, sr.End)
+	}
+
+	reader, streamInfo, err := openFileStream(r.Context(), path, dataRange)
+	if reader != nil {
+		defer reader.Close()
+	}
+	if err != nil {
+		if no404 {
+			serveTransparentGIF(w)
+			return nil
 		}
-		w.Header().Set(ContentLengthHeaderKey, fmt.Sprintf("%d", rangeEnd-br.Start+1))
-		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", br.Start, rangeEnd, fileInfo.Size))
+		return err
+	}
+	if streamInfo == nil || streamInfo.NotFound {
+		if no404 {
+			serveTransparentGIF(w)
+			return nil
+		}
+		http.Error(w, fmt.Sprintf("file not found: %q", path), http.StatusNotFound)
+		return nil
+	}
+	if streamInfo.IsDir {
+		http.Error(w, fmt.Sprintf("cannot stream directory: %q", path), http.StatusBadRequest)
+		return nil
+	}
+	log.Printf("stream-file headers-ready path=%q size=%d range=%q time-to-headers=%v\n",
+		path, fileInfo.Size, dataRange, time.Since(startTime))
+	mimeType := fileInfo.MimeType
+	if mimeType == "" {
+		mimeType = streamInfo.MimeType
+	}
+	if mimeType != "" {
+		w.Header().Set(ContentTypeHeaderKey, mimeType)
+	}
+	w.Header().Set("Accept-Ranges", "bytes")
+	w.Header().Set(ContentLengthHeaderKey, fmt.Sprintf("%d", sr.Length))
+	if sr.Partial {
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", sr.Start, sr.End, fileInfo.Size))
 		w.WriteHeader(http.StatusPartialContent)
-	} else {
-		w.Header().Set(ContentLengthHeaderKey, fmt.Sprintf("%d", fileInfo.Size))
 	}
 	http.NewResponseController(w).SetWriteDeadline(time.Time{})
-	_, copyErr := io.Copy(w, reader)
+	written, copyErr := io.Copy(w, reader)
 	if copyErr != nil && r.Context().Err() == nil {
-		log.Printf("error streaming file %q: %v\n", path, copyErr)
+		log.Printf("error streaming file %q: %v (sent %d of %d bytes)\n", path, copyErr, written, sr.Length)
+	} else if copyErr == nil && written != sr.Length {
+		// 以前这里是静默失败：响应头声明的长度与真正流出的字节不一致，客户端会存下残缺文件。
+		log.Printf("stream-file truncated path=%q sent=%d expected=%d\n", path, written, sr.Length)
 	}
 	return nil
 }
@@ -456,6 +545,7 @@ func RunWebServer(listener net.Listener) {
 	gr.HandleFunc("/wave/stream-local-file", WebFnWrap(WebFnOpts{AllowCaching: true}, handleStreamLocalFile))
 	gr.HandleFunc("/wave/stream-file", WebFnWrap(WebFnOpts{AllowCaching: true}, handleStreamFile))
 	gr.PathPrefix("/wave/stream-file/").HandlerFunc(WebFnWrap(WebFnOpts{AllowCaching: true}, handleStreamFile))
+	gr.HandleFunc("/wave/stream-dir", WebFnWrap(WebFnOpts{AllowCaching: false}, handleStreamDir))
 	gr.HandleFunc("/api/post-chat-message", WebFnWrap(WebFnOpts{AllowCaching: false}, aiusechat.WaveAIPostMessageHandler))
 
 	// Non-streaming /wave/ routes get timeout protection

@@ -1,4 +1,5 @@
 import { createBlock, getApi } from "@/app/store/global";
+import { t } from "@/i18n/i18n";
 import { makeNativeLabel } from "./platformutil";
 import { fireAndForget } from "./util";
 import { formatRemoteUri } from "./waveutil";
@@ -19,6 +20,15 @@ export function addOpenMenuItems(menu: ContextMenuItem[], conn: string, finfo: F
                 getApi().openNativePath(finfo.isdir ? finfo.path : finfo.dir);
             },
         });
+        // 本地目录也支持打包下载（走后端 conn:local）
+        if (finfo.isdir) {
+            menu.push({
+                label: t("Download Folder (zip)"),
+                click: () => {
+                    getApi().downloadDirectory(formatRemoteUri(finfo.path, "local"));
+                },
+            });
+        }
         // if the entry is a file, open it in the default application
         if (!finfo.isdir) {
             menu.push({
@@ -29,20 +39,30 @@ export function addOpenMenuItems(menu: ContextMenuItem[], conn: string, finfo: F
             });
         }
     } else {
-        menu.push({
-            label: "Download File",
-            click: () => {
-                const remoteUri = formatRemoteUri(finfo.path, conn);
-                getApi().downloadFile(remoteUri);
-            },
-        });
+        if (finfo.isdir) {
+            menu.push({
+                label: t("Download Folder (zip)"),
+                click: () => {
+                    const remoteUri = formatRemoteUri(finfo.path, conn);
+                    getApi().downloadDirectory(remoteUri);
+                },
+            });
+        } else {
+            menu.push({
+                label: t("Download File"),
+                click: () => {
+                    const remoteUri = formatRemoteUri(finfo.path, conn);
+                    getApi().downloadFile(remoteUri);
+                },
+            });
+        }
     }
     menu.push({
         type: "separator",
     });
     if (!finfo.isdir) {
         menu.push({
-            label: "Open Preview in New Block",
+            label: t("Open Preview in New Block"),
             click: () =>
                 fireAndForget(async () => {
                     const blockDef: BlockDef = {
@@ -57,7 +77,7 @@ export function addOpenMenuItems(menu: ContextMenuItem[], conn: string, finfo: F
         });
     }
     menu.push({
-        label: "Open Terminal Here",
+        label: t("Open Terminal Here"),
         click: () => {
             const termBlockDef: BlockDef = {
                 meta: {

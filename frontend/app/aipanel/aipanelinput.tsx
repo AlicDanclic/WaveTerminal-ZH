@@ -5,6 +5,7 @@ import { formatFileSizeError, isAcceptableFile, validateFileSize } from "@/app/a
 import { waveAIHasFocusWithin } from "@/app/aipanel/waveai-focus-utils";
 import { type WaveAIModel } from "@/app/aipanel/waveai-model";
 import { Tooltip } from "@/element/tooltip";
+import { t } from "@/i18n/i18n";
 import { cn } from "@/util/util";
 import { useAtom, useAtomValue } from "jotai";
 import { memo, useCallback, useEffect, useRef } from "react";
@@ -31,11 +32,11 @@ export const AIPanelInput = memo(({ onSubmit, status, model }: AIPanelInputProps
 
     let placeholder: string;
     if (!isChatEmpty) {
-        placeholder = "Continue...";
+        placeholder = t("Continue...");
     } else if (model.inBuilder) {
-        placeholder = "What would you like to build...";
+        placeholder = t("What would you like to build...");
     } else {
-        placeholder = "Ask Wave AI anything...";
+        placeholder = t("Ask Wave AI anything...");
     }
 
     const resizeTextarea = useCallback(() => {
@@ -183,7 +184,11 @@ export const AIPanelInput = memo(({ onSubmit, status, model }: AIPanelInputProps
                             </button>
                         </Tooltip>
                     ) : (
-                        <Tooltip content="Send message (Enter)" placement="top" divClassName="absolute bottom-1.5 right-1">
+                        <Tooltip
+                            content="Send message (Enter)"
+                            placement="top"
+                            divClassName="absolute bottom-1.5 right-1"
+                        >
                             <button
                                 type="submit"
                                 disabled={status !== "ready" || !input.trim()}

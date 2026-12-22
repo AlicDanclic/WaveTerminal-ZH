@@ -8,6 +8,7 @@ import { Button } from "./button";
 import { Input, InputGroup, InputLeftElement } from "./input";
 import { Popover, PopoverButton, PopoverContent } from "./popover";
 
+import { t } from "@/i18n/i18n";
 import "./emojipalette.scss";
 
 type EmojiItem = { emoji: string; name: string };
@@ -243,7 +244,7 @@ const EmojiPalette = memo(({ className, placement, onSelect }: EmojiPaletteProps
                         <InputLeftElement>
                             <i className="fa-sharp fa-solid fa-magnifying-glass"></i>
                         </InputLeftElement>
-                        <Input placeholder="Search emojis..." value={searchTerm} onChange={handleSearchChange} />
+                        <Input placeholder={t("Search emojis...")} value={searchTerm} onChange={handleSearchChange} />
                     </InputGroup>
                     <div className="emoji-grid">
                         {filteredEmojis.length > 0 ? (
@@ -253,7 +254,7 @@ const EmojiPalette = memo(({ className, placement, onSelect }: EmojiPaletteProps
                                 </Button>
                             ))
                         ) : (
-                            <div className="no-emojis">No emojis found</div>
+                            <div className="no-emojis">{t("No emojis found")}</div>
                         )}
                     </div>
                 </PopoverContent>

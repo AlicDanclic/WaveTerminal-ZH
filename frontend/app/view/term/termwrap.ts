@@ -50,6 +50,24 @@ const dlog = debug("wave:termwrap");
 
 const TermFileName = "term";
 const TermCacheFileName = "cache:term:full";
+export const MainSessionId = "main";
+
+// 块内多会话：主会话用 "term"/"cache:term:full"，附加会话用 "term:<sid>"（无缓存文件）
+export function termFileNameForSession(sessionId?: string): string {
+    const sid = sessionId ?? MainSessionId;
+    if (sid === MainSessionId || sid === "") {
+        return TermFileName;
+    }
+    return TermFileName + ":" + sid;
+}
+
+export function termCacheFileNameForSession(sessionId?: string): string {
+    const sid = sessionId ?? MainSessionId;
+    if (sid === MainSessionId || sid === "") {
+        return TermCacheFileName;
+    }
+    return "";
+}
 const MinDataProcessedForCache = 100 * 1024;
 export const SupportsImageInput = true;
 const MaxRepaintTransactionMs = 2000;
@@ -73,6 +91,7 @@ type TermWrapOptions = {
     useWebGl?: boolean;
     sendDataHandler?: (data: string) => void;
     nodeModel?: BlockNodeModel;
+    sessionId?: string;
 };
 
 export class TermWrap {
@@ -104,6 +123,9 @@ export class TermWrap {
     lastCommandAtom: jotai.PrimitiveAtom<string | null>;
     claudeCodeActiveAtom: jotai.PrimitiveAtom<boolean>;
     nodeModel: BlockNodeModel; // this can be null
+    sessionId: string;
+    termFileName: string;
+    termCacheFileName: string;
     hoveredLinkUri: string | null = null;
     onLinkHover?: (uri: string | null, mouseX: number, mouseY: number, showUrl: boolean) => void;
 
@@ -135,6 +157,9 @@ export class TermWrap {
         this.blockId = blockId;
         this.sendDataHandler = waveOptions.sendDataHandler;
         this.nodeModel = waveOptions.nodeModel;
+        this.sessionId = waveOptions.sessionId ?? MainSessionId;
+        this.termFileName = termFileNameForSession(this.sessionId);
+        this.termCacheFileName = termCacheFileNameForSession(this.sessionId);
         this.ptyOffset = 0;
         this.dataBytesProcessed = 0;
         this.hasResized = false;
@@ -233,10 +258,15 @@ export class TermWrap {
                     const wasRepaint = this.inRepaintTransaction;
                     this.inRepaintTransaction = false;
                     if (wasRepaint && Date.now() - this.lastClearScrollbackTs <= MaxRepaintTransactionMs) {
-                        setTimeout(() => {
-                            console.log("[termwrap] repaint transaction complete, scrolling to bottom");
-                            this.terminal.scrollToBottom();
-                        }, 20);
+                        // 只有用户本来就在底部时才跟随回到底部；已经上滚查看历史时不要把他拽回去
+                        const atBottom =
+                            this.terminal.buffer.active.baseY - this.terminal.buffer.active.viewportY <= 1;
+                        if (atBottom) {
+                            setTimeout(() => {
+                                console.log("[termwrap] repaint transaction complete, scrolling to bottom");
+                                this.terminal.scrollToBottom();
+                            }, 20);
+                        }
                     }
                 }
                 return false;
@@ -399,7 +429,7 @@ export class TermWrap {
             this.toDispose.push(this.searchAddon.onDidChangeResults(this.onSearchResultsDidChange.bind(this)));
         }
 
-        this.mainFileSubject = getFileSubject(this.getZoneId(), TermFileName);
+        this.mainFileSubject = getFileSubject(this.getZoneId(), this.termFileName);
         this.mainFileSubject.subscribe(this.handleNewFileSubjectData.bind(this));
 
         try {
@@ -451,6 +481,14 @@ export class TermWrap {
             }
         });
         this.mainFileSubject.release();
+    }
+
+    // 主会话不带 sessionid（保持旧协议不变），附加会话带上
+    getSessionRpcData(): { sessionid?: string } {
+        if (this.sessionId == "" || this.sessionId == MainSessionId) {
+            return {};
+        }
+        return { sessionid: this.sessionId };
     }
 
     handleTermData(data: string) {
@@ -511,7 +549,9 @@ export class TermWrap {
     async loadInitialTerminalData(): Promise<void> {
         const startTs = Date.now();
         const zoneId = this.getZoneId();
-        const { data: cacheData, fileInfo: cacheFile } = await fetchWaveFile(zoneId, TermCacheFileName);
+        const { data: cacheData, fileInfo: cacheFile } = this.termCacheFileName
+            ? await fetchWaveFile(zoneId, this.termCacheFileName)
+            : ({ data: null, fileInfo: null } as { data: Uint8Array; fileInfo: FileInfo });
         let ptyOffset = 0;
         if (cacheFile != null) {
             ptyOffset = cacheFile.meta["ptyoffset"] ?? 0;
@@ -533,7 +573,7 @@ export class TermWrap {
                 }
             }
         }
-        const { data: mainData, fileInfo: mainFile } = await fetchWaveFile(zoneId, TermFileName, ptyOffset);
+        const { data: mainData, fileInfo: mainFile } = await fetchWaveFile(zoneId, this.termFileName, ptyOffset);
         console.log(
             `terminal loaded cachefile:${cacheData?.byteLength ?? 0} main:${mainData?.byteLength ?? 0} bytes, ${Date.now() - startTs}ms`
         );
@@ -550,6 +590,7 @@ export class TermWrap {
                 tabid: this.tabId,
                 blockid: this.blockId,
                 rtopts: rtOpts,
+                ...this.getSessionRpcData(),
             });
         } catch (e) {
             console.log(`error controller resync (${reason})`, this.blockId, e);
@@ -568,7 +609,11 @@ export class TermWrap {
                 "->",
                 `${this.terminal.rows}x${this.terminal.cols}`
             );
-            RpcApi.ControllerInputCommand(TabRpcClient, { blockid: this.blockId, termsize: termSize });
+            RpcApi.ControllerInputCommand(TabRpcClient, {
+                blockid: this.blockId,
+                termsize: termSize,
+                ...this.getSessionRpcData(),
+            });
         }
         dlog("resize", `${this.terminal.rows}x${this.terminal.cols}`, `${oldRows}x${oldCols}`, this.hasResized);
         if (!this.hasResized) {
@@ -584,9 +629,18 @@ export class TermWrap {
         const serializedOutput = this.serializeAddon.serialize();
         const termSize: TermSize = { rows: this.terminal.rows, cols: this.terminal.cols };
         console.log("idle timeout term", this.dataBytesProcessed, serializedOutput.length, termSize);
-        fireAndForget(() =>
-            services.BlockService.SaveTerminalState(this.blockId, serializedOutput, "full", this.ptyOffset, termSize)
-        );
+        // 只有主会话有回滚缓存文件；附加会话直接回放 term:<sid> 文件即可
+        if (this.termCacheFileName) {
+            fireAndForget(() =>
+                services.BlockService.SaveTerminalState(
+                    this.blockId,
+                    serializedOutput,
+                    "full",
+                    this.ptyOffset,
+                    termSize
+                )
+            );
+        }
         this.dataBytesProcessed = 0;
     }
 

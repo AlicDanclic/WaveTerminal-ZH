@@ -88,6 +88,7 @@ const (
 	MetaKey_GraphMetrics                     = "graph:metrics"
 
 	MetaKey_SysinfoType                      = "sysinfo:type"
+	MetaKey_SysinfoMode                      = "sysinfo:mode"
 
 	MetaKey_TabFlagColor                     = "tab:flagcolor"
 	MetaKey_TabBackground                    = "tab:background"
@@ -116,6 +117,8 @@ const (
 	MetaKey_TermLocalShellPath               = "term:localshellpath"
 	MetaKey_TermLocalShellOpts               = "term:localshellopts"
 	MetaKey_TermScrollback                   = "term:scrollback"
+	MetaKey_TermSessions                     = "term:sessions"
+	MetaKey_TermActiveSession                = "term:activesession"
 	MetaKey_TermVDomSubBlockId               = "term:vdomblockid"
 	MetaKey_TermVDomToolbarBlockId           = "term:vdomtoolbarblockid"
 	MetaKey_TermTransparency                 = "term:transparency"

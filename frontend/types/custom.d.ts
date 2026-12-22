@@ -6,7 +6,16 @@ import { type Placement } from "@floating-ui/react";
 import type * as jotai from "jotai";
 import type * as rxjs from "rxjs";
 
+
 declare global {
+    type DownloadProgressEvent = {
+        id: string;
+        filename: string;
+        received: number;
+        total: number;
+        state: "started" | "progressing" | "completed" | "failed" | "interrupted" | string;
+    };
+
     type GlobalAtomsType = {
         builderId: jotai.Atom<string>; // readonly (for builder mode)
         builderAppId: jotai.PrimitiveAtom<string>; // app being edited in builder mode
@@ -97,6 +106,9 @@ declare global {
         onNavigate: (callback: (url: string) => void) => void;
         onIframeNavigate: (callback: (url: string) => void) => void;
         downloadFile: (path: string) => void; // download
+        downloadDirectory: (path: string) => void; // download-dir（打包成 zip 下载文件夹）
+        onDownloadProgress: (callback: (evt: DownloadProgressEvent) => void) => void; // download-progress
+        cancelDownload: (downloadId: string) => void; // cancel-download
         openExternal: (url: string) => void; // open-external
         onFullScreenChange: (callback: (isFullScreen: boolean) => void) => void; // fullscreen-change
         onZoomFactorChange: (callback: (zoomFactor: number) => void) => void; // zoom-factor-change

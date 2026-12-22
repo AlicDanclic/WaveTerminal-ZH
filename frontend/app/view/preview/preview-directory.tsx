@@ -1,3 +1,16 @@
+// 目录优先排序：目录在前（按名称），文件在后（按名称，数字按数值比较）
+export function compareFileInfoForSort(
+    a: Pick<FileInfo, "name" | "isdir">,
+    b: Pick<FileInfo, "name" | "isdir">
+): number {
+    const aDir = a?.isdir === true;
+    const bDir = b?.isdir === true;
+    if (aDir !== bDir) {
+        return aDir ? -1 : 1;
+    }
+    return (a?.name ?? "").localeCompare(b?.name ?? "", undefined, { numeric: true, sensitivity: "base" });
+}
+
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -5,6 +18,7 @@ import { ContextMenuModel } from "@/app/store/contextmenu";
 import { globalStore } from "@/app/store/jotaiStore";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { useWaveEnv } from "@/app/waveenv/waveenv";
+import { t } from "@/i18n/i18n";
 import { checkKeyPressed, isCharacterKeyEvent } from "@/util/keyutil";
 import { PLATFORM, PlatformMacOS } from "@/util/platformutil";
 import { addOpenMenuItems } from "@/util/previewutil";
@@ -30,7 +44,16 @@ import { useDrag, useDrop } from "react-dnd";
 import { quote as shellQuote } from "shell-quote";
 import { debounce } from "throttle-debounce";
 import "./directorypreview.scss";
+import { TransferGauge } from "@/app/element/transfer-gauge";
 import { EntryManagerOverlay, EntryManagerOverlayProps, EntryManagerType } from "./entry-manager";
+import {
+    collectDropItems,
+    isUploadCanceled,
+    uploadTreeToDir,
+    UploadProgress,
+    UploadTreeItem,
+} from "./upload-util";
+import { registerTransferCancelHandler, unregisterTransferCancelHandler, upsertTransfer } from "@/app/store/transfers";
 import {
     cleanMimetype,
     getBestUnit,
@@ -148,35 +171,36 @@ function DirectoryTable({
             }),
             columnHelper.accessor("name", {
                 cell: (info) => <span className="dir-table-name ellipsis">{info.getValue()}</span>,
-                header: () => <span className="dir-table-head-name">Name</span>,
-                sortingFn: "alphanumeric",
+                header: () => <span className="dir-table-head-name">{t("Name")}</span>,
+                // 目录优先，再按名称排序（自然排序，数字按数值比较）
+                sortingFn: (rowA, rowB) => compareFileInfoForSort(rowA.original, rowB.original),
                 size: 200,
                 minSize: 90,
             }),
             columnHelper.accessor("modestr", {
                 cell: (info) => <span className="dir-table-modestr">{info.getValue()}</span>,
-                header: () => <span>Perm</span>,
+                header: () => <span>{t("Perm")}</span>,
                 size: 91,
                 minSize: 90,
                 sortingFn: "alphanumeric",
             }),
             columnHelper.accessor("modtime", {
                 cell: (info) => <span className="dir-table-lastmod">{getLastModifiedTime(info.getValue())}</span>,
-                header: () => <span>Last Modified</span>,
+                header: () => <span>{t("Last Modified")}</span>,
                 size: 91,
                 minSize: 65,
                 sortingFn: "datetime",
             }),
             columnHelper.accessor("size", {
                 cell: (info) => <span className="dir-table-size">{getBestUnit(info.getValue())}</span>,
-                header: () => <span className="dir-table-head-size">Size</span>,
+                header: () => <span className="dir-table-head-size">{t("Size")}</span>,
                 size: 55,
                 minSize: 50,
                 sortingFn: "auto",
             }),
             columnHelper.accessor("mimetype", {
                 cell: (info) => <span className="dir-table-type ellipsis">{cleanMimetype(info.getValue() ?? "")}</span>,
-                header: () => <span className="dir-table-head-type">Type</span>,
+                header: () => <span className="dir-table-head-type">{t("Type")}</span>,
                 size: 97,
                 minSize: 97,
                 sortingFn: "alphanumeric",
@@ -370,19 +394,19 @@ function TableBody({
             const fileName = finfo.path.split("/").pop();
             const menu: ContextMenuItem[] = [
                 {
-                    label: "New File",
+                    label: t("New File"),
                     click: () => {
                         table.options.meta.newFile();
                     },
                 },
                 {
-                    label: "New Folder",
+                    label: t("New Folder"),
                     click: () => {
                         table.options.meta.newDirectory();
                     },
                 },
                 {
-                    label: "Rename",
+                    label: t("Rename"),
                     click: () => {
                         table.options.meta.updateName(finfo.path, finfo.isdir);
                     },
@@ -391,19 +415,19 @@ function TableBody({
                     type: "separator",
                 },
                 {
-                    label: "Copy File Name",
+                    label: t("Copy File Name"),
                     click: () => fireAndForget(() => navigator.clipboard.writeText(fileName)),
                 },
                 {
-                    label: "Copy Full File Name",
+                    label: t("Copy Full File Name"),
                     click: () => fireAndForget(() => navigator.clipboard.writeText(finfo.path)),
                 },
                 {
-                    label: "Copy File Name (Shell Quoted)",
+                    label: t("Copy File Name (Shell Quoted)"),
                     click: () => fireAndForget(() => navigator.clipboard.writeText(shellQuote([fileName]))),
                 },
                 {
-                    label: "Copy Full File Name (Shell Quoted)",
+                    label: t("Copy Full File Name (Shell Quoted)"),
                     click: () => fireAndForget(() => navigator.clipboard.writeText(shellQuote([finfo.path]))),
                 },
             ];
@@ -413,14 +437,14 @@ function TableBody({
                     type: "separator",
                 },
                 {
-                    label: "Default Settings",
+                    label: t("Default Settings"),
                     submenu: makeDirectoryDefaultMenuItems(model),
                 },
                 {
                     type: "separator",
                 },
                 {
-                    label: "Delete",
+                    label: t("Delete"),
                     click: () => handleFileDelete(model, finfo.path, false, setErrorMsg),
                 }
             );
@@ -573,6 +597,11 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
     const finfo = useAtomValue(model.statFile);
     const dirPath = finfo?.path;
     const setErrorMsg = useSetAtom(model.errorMsgAtom);
+    const uploadInputRef = useRef<HTMLInputElement>(null);
+    const uploadFolderInputRef = useRef<HTMLInputElement>(null);
+    const [uploads, setUploads] = useState<UploadProgress[]>([]);
+    const [uploadBusy, setUploadBusy] = useState(false);
+    const [dragOver, setDragOver] = useState(false);
 
     useEffect(() => {
         model.refreshCallback = () => {
@@ -792,6 +821,120 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
         drop(refs.reference);
     }, [refs.reference]);
 
+    const handleUploadItems = useCallback(
+        async (items: UploadTreeItem[]) => {
+            if (items.length === 0 || dirPath == null) {
+                return;
+            }
+            setUploadBusy(true);
+            setUploads(items.map((it) => ({ name: it.relPath, loaded: 0, total: it.file.size })));
+            // 传输中心：每个文件一条记录；取消任意一条会中止整批
+            const batchId = crypto.randomUUID();
+            let canceled = false;
+            const transferIds = items.map((it, idx) => `${batchId}-${idx}`);
+            items.forEach((it, idx) => {
+                upsertTransfer({
+                    id: transferIds[idx],
+                    kind: "upload",
+                    name: it.relPath,
+                    loaded: 0,
+                    total: it.file.size,
+                    state: "running",
+                });
+                registerTransferCancelHandler(transferIds[idx], () => {
+                    canceled = true;
+                });
+            });
+            try {
+                await uploadTreeToDir(
+                    env.rpc as any,
+                    TabRpcClient,
+                    dirPath,
+                    conn ?? "",
+                    items,
+                    (progress) => {
+                        setUploads((prev) => prev.map((item) => (item.name === progress.name ? { ...item, ...progress } : item)));
+                        upsertTransfer({
+                            id: transferIds[progress.index - 1],
+                            kind: "upload",
+                            name: progress.name,
+                            loaded: progress.loaded,
+                            total: progress.total,
+                            state: "running",
+                        });
+                    },
+                    undefined,
+                    () => canceled
+                );
+                for (const id of transferIds) {
+                    upsertTransfer({ id, state: canceled ? "canceled" : "done" });
+                }
+            } catch (e) {
+                const wasCanceled = canceled || isUploadCanceled(e);
+                for (const id of transferIds) {
+                    upsertTransfer({ id, state: wasCanceled ? "canceled" : "failed", error: wasCanceled ? undefined : `${e}` });
+                }
+                if (!wasCanceled) {
+                    console.log("upload failed", e);
+                    setErrorMsg({
+                        status: t("Upload Failed"),
+                        text: `${e}`,
+                        level: "error",
+                    });
+                }
+            } finally {
+                transferIds.forEach(unregisterTransferCancelHandler);
+                setUploadBusy(false);
+                model.refreshCallback?.();
+                setTimeout(() => setUploads([]), 1500);
+            }
+        },
+        [dirPath, conn, env, setErrorMsg, model]
+    );
+
+    const handleUploadFiles = useCallback((files: FileList | File[]) => {
+        fireAndForget(async () => {
+            const list = Array.from(files ?? []) as (File & { webkitRelativePath?: string })[];
+            const items = list.map((file) => ({
+                file,
+                relPath: file.webkitRelativePath && file.webkitRelativePath.length > 0 ? file.webkitRelativePath : file.name,
+            }));
+            await handleUploadItems(items);
+        });
+    }, [handleUploadItems]);
+
+    // 本地文件拖入预览目录（HTML5 DnD，区别于内部 FILE_ITEM 拖拽）
+    const handleNativeDragOver = useCallback((e: React.DragEvent) => {
+        if (e.dataTransfer?.types?.includes("Files")) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+            setDragOver(true);
+        }
+    }, []);
+
+    const handleNativeDragLeave = useCallback((e: React.DragEvent) => {
+        if (e.currentTarget === e.target) {
+            setDragOver(false);
+        }
+    }, []);
+
+    const handleNativeDrop = useCallback(
+        (e: React.DragEvent) => {
+            setDragOver(false);
+            if (e.dataTransfer == null || e.dataTransfer.items?.length === 0) {
+                return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            const dataTransfer = e.dataTransfer;
+            fireAndForget(async () => {
+                const items = await collectDropItems(dataTransfer);
+                await handleUploadItems(items);
+            });
+        },
+        [handleUploadItems]
+    );
+
     const dismiss = useDismiss(context);
     const { getReferenceProps, getFloatingProps } = useInteractions([dismiss]);
 
@@ -840,15 +983,27 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
             e.stopPropagation();
             const menu: ContextMenuItem[] = [
                 {
-                    label: "New File",
+                    label: t("New File"),
                     click: () => {
                         newFile();
                     },
                 },
                 {
-                    label: "New Folder",
+                    label: t("New Folder"),
                     click: () => {
                         newDirectory();
+                    },
+                },
+                {
+                    label: t("Upload Files…"),
+                    click: () => {
+                        uploadInputRef.current?.click();
+                    },
+                },
+                {
+                    label: t("Upload Folder…"),
+                    click: () => {
+                        uploadFolderInputRef.current?.click();
                     },
                 },
                 {
@@ -876,7 +1031,88 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 {...getReferenceProps()}
                 onContextMenu={(e) => handleFileContextMenu(e)}
                 onClick={() => setEntryManagerProps(undefined)}
+                onDragOver={handleNativeDragOver}
+                onDragLeave={handleNativeDragLeave}
+                onDrop={handleNativeDrop}
             >
+                <input
+                    ref={uploadFolderInputRef}
+                    type="file"
+                    multiple
+                    // @ts-ignore webkitdirectory 不在 React 类型里
+                    webkitdirectory=""
+                    directory=""
+                    style={{ display: "none" }}
+                    onChange={(e) => {
+                        const files = e.target.files;
+                        if (files != null && files.length > 0) {
+                            handleUploadFiles(files);
+                        }
+                        e.target.value = "";
+                    }}
+                />
+                <input
+                    ref={uploadInputRef}
+                    type="file"
+                    multiple
+                    style={{ display: "none" }}
+                    onChange={(e) => {
+                        const files = e.target.files;
+                        if (files != null && files.length > 0) {
+                            handleUploadFiles(files);
+                        }
+                        e.target.value = "";
+                    }}
+                />
+                {dragOver && (
+                    <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded border-2 border-dashed border-accent bg-black/30 text-sm text-accent">
+                        {t("Drop files to upload")}
+                    </div>
+                )}
+                {(uploadBusy || uploads.length > 0) && (
+                    <div className="relative z-[5] mb-1 flex items-center gap-3 px-2 py-1">
+                        <TransferGauge
+                            percent={
+                                uploads.length === 0
+                                    ? null
+                                    : (() => {
+                                          const totalBytes = uploads.reduce((acc, item) => acc + Math.max(item.total, 0), 0);
+                                          const loadedBytes = uploads.reduce(
+                                              (acc, item) => acc + Math.min(item.loaded, Math.max(item.total, 0)),
+                                              0
+                                          );
+                                          return totalBytes > 0 ? Math.round((loadedBytes / totalBytes) * 100) : 100;
+                                      })()
+                            }
+                            size={44}
+                            label={
+                                uploads.length > 1
+                                    ? `${t("Uploading")} ${
+                                          uploads.filter((u) => u.total > 0 && u.loaded >= u.total).length + 1
+                                      }/${uploads.length}`
+                                    : t("Uploading")
+                            }
+                        />
+                        <div className="flex min-w-0 flex-1 flex-col gap-[2px] text-[11px]">
+                            {uploads.slice(0, 3).map((item) => {
+                                const pct = item.total > 0 ? Math.round((item.loaded / item.total) * 100) : 100;
+                                return (
+                                    <div key={`upload-${item.name}`} className="flex items-center gap-2 min-w-0">
+                                        <span className="min-w-0 flex-1 truncate" style={{ color: "var(--secondary-text-color)" }} title={item.name}>
+                                            {item.name}
+                                        </span>
+                                        <span className="shrink-0 tabular-nums" style={{ color: "var(--main-text-color)" }}>
+                                            {pct}%
+                                        </span>
+                                    </div>
+                                );
+                            })}
+                            {uploads.length > 3 && (
+                                <span style={{ color: "var(--secondary-text-color)" }}>+{uploads.length - 3}…</span>
+                            )}
+                        </div>
+                    </div>
+                )}
                 <DirectoryTable
                     model={model}
                     data={filteredData}

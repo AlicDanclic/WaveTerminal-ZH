@@ -6,6 +6,7 @@ import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { WebView, WebViewModel } from "@/app/view/webview/webview";
+import { t } from "@/i18n/i18n";
 import * as services from "@/store/services";
 import * as jotai from "jotai";
 import { memo, useEffect } from "react";
@@ -31,7 +32,7 @@ class TsunamiViewModel extends WebViewModel {
         this.partitionOverride = jotai.atom(`tsunami:${this.blockId}`);
 
         this.shellProcFullStatus = jotai.atom(null) as jotai.PrimitiveAtom<BlockControllerRuntimeStatus>;
-        const initialShellProcStatus = services.BlockService.GetControllerStatus(this.blockId);
+        const initialShellProcStatus = services.BlockService.GetControllerStatus(this.blockId, "");
         initialShellProcStatus.then((rts) => {
             this.updateShellProcStatus(rts);
         });
@@ -199,15 +200,15 @@ class TsunamiViewModel extends WebViewModel {
         // Add tsunami-specific menu items at the beginning
         const tsunamiItems: ContextMenuItem[] = [
             {
-                label: "Stop WaveApp",
+                label: t("Stop WaveApp"),
                 click: () => this.destroyController(),
             },
             {
-                label: "Restart WaveApp",
+                label: t("Restart WaveApp"),
                 click: () => this.restartController(),
             },
             {
-                label: "Restart WaveApp and Force Rebuild",
+                label: t("Restart WaveApp and Force Rebuild"),
                 click: () => this.restartAndForceRebuild(),
             },
             {
@@ -218,7 +219,7 @@ class TsunamiViewModel extends WebViewModel {
         if (showRemixOption) {
             tsunamiItems.push(
                 {
-                    label: "Remix WaveApp in Builder",
+                    label: t("Remix WaveApp in Builder"),
                     click: () => this.remixInBuilder(),
                 },
                 {
@@ -259,7 +260,7 @@ const TsunamiView = memo((props: ViewComponentProps<TsunamiViewModel>) => {
     if (errors.length > 0) {
         return (
             <div className="w-full h-full flex flex-col items-center justify-center gap-4">
-                <h1 className="text-4xl font-bold text-main-text-color">Tsunami</h1>
+                <h1 className="text-4xl font-bold text-main-text-color">{t("Tsunami")}</h1>
                 <div className="flex flex-col gap-2">
                     {errors.map((error, index) => (
                         <div key={index} className="text-sm" style={{ color: "var(--color-error)" }}>
@@ -291,7 +292,7 @@ const TsunamiView = memo((props: ViewComponentProps<TsunamiViewModel>) => {
 
     return (
         <div className="w-full h-full flex flex-col items-center justify-center gap-4">
-            <h1 className="text-4xl font-bold text-main-text-color">Tsunami</h1>
+            <h1 className="text-4xl font-bold text-main-text-color">{t("Tsunami")}</h1>
             {(appPath || appId) && <div className="text-sm text-main-text-color opacity-70">{appPath || appId}</div>}
             {isNotRunning && !isRestarting && (
                 <button
@@ -301,7 +302,7 @@ const TsunamiView = memo((props: ViewComponentProps<TsunamiViewModel>) => {
                     Start
                 </button>
             )}
-            {isRestarting && <div className="text-sm text-success-color">Starting...</div>}
+            {isRestarting && <div className="text-sm text-success-color">{t("Starting...")}</div>}
         </div>
     );
 });

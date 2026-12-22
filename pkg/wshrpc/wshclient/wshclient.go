@@ -161,9 +161,27 @@ func ControllerAppendOutputCommand(w *wshutil.WshRpc, data wshrpc.CommandControl
 	return err
 }
 
+// command "controllerclosesession", wshserver.ControllerCloseSessionCommand
+func ControllerCloseSessionCommand(w *wshutil.WshRpc, data wshrpc.CommandControllerCloseSessionData, opts *wshrpc.RpcOpts) error {
+	_, err := sendRpcRequestCallHelper[any](w, "controllerclosesession", data, opts)
+	return err
+}
+
+// command "controllercreatesession", wshserver.ControllerCreateSessionCommand
+func ControllerCreateSessionCommand(w *wshutil.WshRpc, data wshrpc.CommandControllerCreateSessionData, opts *wshrpc.RpcOpts) (string, error) {
+	resp, err := sendRpcRequestCallHelper[string](w, "controllercreatesession", data, opts)
+	return resp, err
+}
+
 // command "controllerdestroy", wshserver.ControllerDestroyCommand
 func ControllerDestroyCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) error {
 	_, err := sendRpcRequestCallHelper[any](w, "controllerdestroy", data, opts)
+	return err
+}
+
+// command "controllerdestroysession", wshserver.ControllerDestroySessionCommand
+func ControllerDestroySessionCommand(w *wshutil.WshRpc, data wshrpc.CommandControllerCloseSessionData, opts *wshrpc.RpcOpts) error {
+	_, err := sendRpcRequestCallHelper[any](w, "controllerdestroysession", data, opts)
 	return err
 }
 

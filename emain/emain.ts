@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { RpcApi } from "@/app/store/wshclientapi";
+import { setLanguage, t } from "@/i18n/i18n";
 import * as electron from "electron";
 import { focusedBuilderWindow, getAllBuilderWindows } from "emain/emain-builder";
 import { globalEvents } from "emain/emain-events";
@@ -26,6 +27,7 @@ import {
     setWasActive,
     setWasInFg,
 } from "./emain-activity";
+import { configureDownloadHandling } from "./emain-download";
 import { initIpcHandlers } from "./emain-ipc";
 import { log } from "./emain-log";
 import { initMenuEventSubscriptions, makeAndSetAppMenu, makeDockTaskbar } from "./emain-menu";
@@ -277,9 +279,9 @@ electronApp.on("before-quit", (e) => {
         e.preventDefault();
         const choice = electron.dialog.showMessageBoxSync(null, {
             type: "question",
-            buttons: ["Cancel", "Quit"],
-            title: "Confirm Quit",
-            message: "Are you sure you want to quit Wave Terminal?",
+            buttons: [t("Cancel"), t("Quit")],
+            title: t("Confirm Quit"),
+            message: t("Are you sure you want to quit Wave Terminal?"),
             defaultId: 0,
             cancelId: 0,
         });
@@ -379,6 +381,10 @@ async function appMain() {
         electronApp.disableHardwareAcceleration();
     }
     const startTs = Date.now();
+    // 主进程语言初始化：原生菜单/系统对话框跟随系统语言（中文系统自动汉化）
+    setLanguage(electronApp.getLocale(), false);
+    // 主进程语言初始化：原生菜单/系统对话框跟随系统语言（中文系统自动汉化）
+    setLanguage(electronApp.getLocale(), false);
     const instanceLock = electronApp.requestSingleInstanceLock();
     if (!instanceLock) {
         console.log("waveterm-app could not get single-instance-lock, shutting down");
@@ -399,6 +405,7 @@ async function appMain() {
     console.log("wavesrv ready signal received", ready, Date.now() - startTs, "ms");
     await electronApp.whenReady();
     configureAuthKeyRequestInjection(electron.session.defaultSession);
+    configureDownloadHandling(electron.session.defaultSession);
     initIpcHandlers();
 
     await sleep(10); // wait a bit for wavesrv to be ready

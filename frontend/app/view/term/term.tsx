@@ -13,6 +13,7 @@ import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import type { TermViewModel } from "@/app/view/term/term-model";
+import { t } from "@/i18n/i18n";
 import { atoms, getOverrideConfigAtom, getSettingsPrefixAtom, WOS } from "@/store/global";
 import { fireAndForget, useAtomValueSafe } from "@/util/util";
 import { computeBgStyleFromMeta } from "@/util/waveutil";
@@ -178,10 +179,62 @@ const TermToolbarVDomNode = ({ blockId, model }: TerminalViewProps) => {
     );
 };
 
+// 块内多会话标签栏：切换/新建/关闭终端会话（默认隐藏，多于一个会话才显示）
+const TermSessionBar = ({
+    model,
+    sessions,
+    activeSessionId,
+}: {
+    model: TermViewModel;
+    sessions: string[];
+    activeSessionId: string;
+}) => {
+    if (sessions.length <= 1) {
+        return null;
+    }
+    return (
+        <div className="flex items-center gap-1 px-1 pt-1 select-none shrink-0 overflow-x-auto">
+            {sessions.map((sessionId, idx) => {
+                const active = sessionId === activeSessionId;
+                return (
+                    <div
+                        key={`session-tab-${sessionId}`}
+                        className={clsx(
+                            "flex items-center gap-1 px-2 py-0.5 rounded-[3px] text-[11px] leading-[16px] cursor-pointer whitespace-nowrap",
+                            active ? "bg-accent/25 text-foreground" : "text-secondary hover:bg-black/20"
+                        )}
+                        onClick={() => fireAndForget(() => model.switchSession(sessionId))}
+                        title={t("Switch Terminal Session")}
+                    >
+                        <span>{t("Terminal {n}", { n: idx + 1 })}</span>
+                        {idx > 0 && (
+                            <i
+                                className="fa fa-solid fa-xmark opacity-60 hover:opacity-100"
+                                title={t("Close Terminal Session")}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    fireAndForget(() => model.closeSession(sessionId));
+                                }}
+                            />
+                        )}
+                    </div>
+                );
+            })}
+            <i
+                className="fa fa-solid fa-plus opacity-70 hover:opacity-100 cursor-pointer text-[11px] px-1"
+                title={t("New Terminal Session")}
+                onClick={() => fireAndForget(() => model.newSession())}
+            />
+        </div>
+    );
+};
+
 const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => {
     const viewRef = React.useRef<HTMLDivElement>(null);
     const connectElemRef = React.useRef<HTMLDivElement>(null);
     const [termWrapInst, setTermWrapInst] = React.useState<TermWrap | null>(null);
+    const sessions = jotai.useAtomValue(model.sessionsAtom);
+    const activeSessionId = jotai.useAtomValue(model.activeSessionIdAtom);
     const [blockData] = WOS.useWaveObjectValue<Block>(WOS.makeORef("block", blockId));
     const termSettingsAtom = getSettingsPrefixAtom("term");
     const termSettings = jotai.useAtomValue(termSettingsAtom);
@@ -275,7 +328,8 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
         const termTransparency = globalStore.get(model.termTransparencyAtom);
         const termMacOptionIsMetaAtom = getOverrideConfigAtom(blockId, "term:macoptionismeta");
         const [termTheme, _] = computeTheme(fullConfig, termThemeName, termTransparency);
-        let termScrollback = 2000;
+        // 默认回滚 10000 行（原 2000 行滚动范围偏小）；可用 term:scrollback 设置/块 meta 覆盖
+        let termScrollback = 10000;
         if (termSettings?.["term:scrollback"]) {
             termScrollback = Math.floor(termSettings["term:scrollback"]);
         }
@@ -285,8 +339,8 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
         if (termScrollback < 0) {
             termScrollback = 0;
         }
-        if (termScrollback > 50000) {
-            termScrollback = 50000;
+        if (termScrollback > 100000) {
+            termScrollback = 100000;
         }
         const termAllowBPM = globalStore.get(model.termBPMAtom) ?? true;
         const termMacOptionIsMeta = globalStore.get(termMacOptionIsMetaAtom) ?? false;
@@ -311,6 +365,9 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
                 macOptionIsMeta: termMacOptionIsMeta,
                 cursorStyle: termCursorStyle,
                 cursorBlink: termCursorBlink,
+                // 滚轮手感：普通滚动 1 行/格，按住 Shift 一次 10 行，便于长输出里快速回溯
+                scrollSensitivity: 1,
+                fastScrollSensitivity: 10,
                 overviewRuler: { width: 6 },
             },
             {
@@ -318,6 +375,7 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
                 useWebGl: !termSettings?.["term:disablewebgl"],
                 sendDataHandler: model.sendDataToController.bind(model),
                 nodeModel: model.nodeModel,
+                sessionId: activeSessionId,
             }
         );
         (window as any).term = termWrap;
@@ -342,7 +400,7 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
             rszObs.disconnect();
             setTermWrapInst(null);
         };
-    }, [blockId, termSettings, termFontSize, connFontFamily]);
+    }, [blockId, termSettings, termFontSize, connFontFamily, activeSessionId]);
 
     React.useEffect(() => {
         if (termModeRef.current == "vdom" && termMode == "term") {
@@ -392,6 +450,7 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
             <TermStickers config={stickerConfig} />
             <TermToolbarVDomNode key="vdom-toolbar" blockId={blockId} model={model} />
             <TermVDomNode key="vdom" blockId={blockId} model={model} />
+            <TermSessionBar model={model} sessions={sessions} activeSessionId={activeSessionId} />
             <div key="connect-elem" className="term-connectelem" ref={connectElemRef} />
             <NullErrorBoundary debugName="TermLinkTooltip">
                 <TermLinkTooltip termWrap={termWrapInst} />

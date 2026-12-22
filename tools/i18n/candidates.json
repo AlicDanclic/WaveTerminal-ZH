@@ -1,0 +1,952 @@
+{
+ "Promise": [
+  "emain/emain-menu.ts:27",
+  "emain/emain-menu.ts:28",
+  "emain/emain-platform.ts:255",
+  "frontend/app/aipanel/aitypes.ts:66",
+  "frontend/app/modals/conntypeahead.tsx:265",
+  "frontend/app/onboarding/onboarding.tsx:37",
+  "frontend/app/treeview/treeview.tsx:60",
+  "frontend/app/view/preview/preview-directory.tsx:519",
+  "frontend/app/view/preview/upload-util.ts:160",
+  "frontend/app/view/preview/upload-util.ts:161",
+  "frontend/app/view/preview/upload-util.ts:162",
+  "frontend/app/view/preview/upload-util.ts:169",
+  "frontend/app/view/preview/upload-util.ts:209",
+  "frontend/app/view/preview/upload-util.ts:210",
+  "frontend/app/view/preview/upload-util.ts:217",
+  "frontend/app/waveenv/waveenv.ts:64",
+  "frontend/app/waveenv/waveenv.ts:66",
+  "frontend/builder/app-selection-modal.tsx:16",
+  "frontend/builder/tabs/builder-secrettab.tsx:76",
+  "frontend/layout/lib/layoutModel.ts:120",
+  "frontend/layout/lib/layoutModel.ts:246",
+  "frontend/layout/lib/types.ts:357",
+  "frontend/preview/mock/mockfilesystem.ts:57",
+  "frontend/preview/mock/mockfilesystem.ts:58",
+  "frontend/preview/mock/mockfilesystem.ts:59",
+  "frontend/preview/mock/mockfilesystem.ts:60",
+  "frontend/preview/mock/mockwaveenv.ts:216",
+  "frontend/preview/mock/mockwaveenv.ts:219",
+  "frontend/preview/mock/mockwaveenv.ts:52",
+  "frontend/preview/mock/mockwaveenv.ts:65",
+  "frontend/types/custom.d.ts:130",
+  "frontend/types/custom.d.ts:139",
+  "frontend/types/custom.d.ts:148",
+  "frontend/types/custom.d.ts:149",
+  "frontend/types/custom.d.ts:456",
+  "frontend/types/media.d.ts:192",
+  "frontend/types/media.d.ts:278",
+  "frontend/util/util.ts:177"
+ ],
+ "Atom": [
+  "frontend/app/store/global.ts:329",
+  "frontend/app/waveenv/waveenv.ts:12",
+  "frontend/app/waveenv/waveenv.ts:17",
+  "frontend/app/waveenv/waveenv.ts:21",
+  "frontend/app/waveenv/waveenv.ts:69",
+  "frontend/app/waveenv/waveenv.ts:71",
+  "frontend/app/waveenv/waveenv.ts:72",
+  "frontend/app/waveenv/waveenv.ts:73",
+  "frontend/app/waveenv/waveenv.ts:80"
+ ],
+ "Open": [
+  "frontend/app/store/contextmenu.test.ts:124",
+  "frontend/app/store/contextmenu.test.ts:124",
+  "frontend/app/store/contextmenu.test.ts:74",
+  "frontend/app/store/contextmenu.test.ts:74",
+  "frontend/preview/mock/mockwaveenv.test.ts:17",
+  "frontend/preview/mock/mockwaveenv.test.ts:17"
+ ],
+ "Default (": [
+  "frontend/app/view/preview/preview-model.tsx:762",
+  "frontend/app/view/preview/preview-model.tsx:762",
+  "frontend/app/view/term/term-model.ts:1226",
+  "frontend/app/view/term/term-model.ts:1226",
+  "frontend/app/view/term/term-model.ts:1377",
+  "frontend/app/view/term/term-model.ts:1377"
+ ],
+ "Other Changes": [
+  "frontend/app/onboarding/onboarding-upgrade-v0121.tsx:64",
+  "frontend/app/onboarding/onboarding-upgrade-v0142.tsx:63",
+  "frontend/app/onboarding/onboarding-upgrade-v0144.tsx:54",
+  "frontend/app/onboarding/onboarding-upgrade-v0145.tsx:32",
+  "frontend/app/onboarding/onboarding-upgrade-v0146.tsx:33"
+ ],
+ "docs": [
+  "frontend/app/treeview/treeview.test.ts:21",
+  "frontend/app/treeview/treeview.test.ts:21",
+  "frontend/preview/previews/treeview.preview.tsx:19",
+  "frontend/preview/previews/treeview.preview.tsx:19"
+ ],
+ "AsyncGenerator": [
+  "frontend/preview/mock/mockfilesystem.ts:61",
+  "frontend/preview/mock/mockwaveenv.ts:217",
+  "frontend/preview/mock/mockwaveenv.ts:222",
+  "frontend/preview/mock/mockwaveenv.ts:53"
+ ],
+ "Terminal Improvements": [
+  "frontend/app/onboarding/onboarding-upgrade-v0123.tsx:41",
+  "frontend/app/onboarding/onboarding-upgrade-v0131.tsx:69",
+  "frontend/app/onboarding/onboarding-upgrade-v0140.tsx:97",
+  "frontend/app/onboarding/onboarding-upgrade-v0144.tsx:37"
+ ],
+ "Files": [
+  "frontend/builder/builder-apppanel.tsx:333",
+  "frontend/preview/previews/widgets.preview.tsx:65",
+  "frontend/preview/previews/widgets.preview.tsx:65"
+ ],
+ "PrimitiveAtom": [
+  "frontend/app/waveenv/waveenv.ts:68",
+  "frontend/preview/mock/mockwaveenv.ts:146",
+  "frontend/preview/mock/mockwaveenv.ts:201"
+ ],
+ "Wave AI Updates": [
+  "frontend/app/onboarding/onboarding-upgrade-v0123.tsx:19",
+  "frontend/app/onboarding/onboarding-upgrade-v0131.tsx:48",
+  "frontend/app/onboarding/onboarding-upgrade-v0140.tsx:75"
+ ],
+ "Publish App": [
+  "frontend/builder/builder-apppanel.tsx:176",
+  "frontend/builder/builder-apppanel.tsx:268",
+  "frontend/builder/builder-apppanel.tsx:268"
+ ],
+ "Rename File": [
+  "frontend/builder/tabs/builder-filestab.tsx:287",
+  "frontend/builder/tabs/builder-filestab.tsx:287",
+  "frontend/builder/tabs/builder-filestab.tsx:79"
+ ],
+ "Delete File": [
+  "frontend/builder/tabs/builder-filestab.tsx:164",
+  "frontend/builder/tabs/builder-filestab.tsx:296",
+  "frontend/builder/tabs/builder-filestab.tsx:296"
+ ],
+ "Platform": [
+  "frontend/preview/previews/tabbar.preview.tsx:70",
+  "frontend/preview/previews/vtabbar.preview.tsx:61"
+ ],
+ "macOS": [
+  "frontend/preview/previews/tabbar.preview.tsx:76",
+  "frontend/preview/previews/vtabbar.preview.tsx:67"
+ ],
+ "Windows": [
+  "frontend/preview/previews/tabbar.preview.tsx:77",
+  "frontend/preview/previews/vtabbar.preview.tsx:68"
+ ],
+ "Linux": [
+  "frontend/preview/previews/tabbar.preview.tsx:78",
+  "frontend/preview/previews/vtabbar.preview.tsx:69"
+ ],
+ "Updater banner": [
+  "frontend/preview/previews/tabbar.preview.tsx:82",
+  "frontend/preview/previews/vtabbar.preview.tsx:73"
+ ],
+ "Hidden": [
+  "frontend/preview/previews/tabbar.preview.tsx:88",
+  "frontend/preview/previews/vtabbar.preview.tsx:79"
+ ],
+ "Update Available": [
+  "frontend/preview/previews/tabbar.preview.tsx:89",
+  "frontend/preview/previews/vtabbar.preview.tsx:80"
+ ],
+ "Downloading": [
+  "frontend/preview/previews/tabbar.preview.tsx:90",
+  "frontend/preview/previews/vtabbar.preview.tsx:81"
+ ],
+ "Installing": [
+  "frontend/preview/previews/tabbar.preview.tsx:91",
+  "frontend/preview/previews/vtabbar.preview.tsx:82"
+ ],
+ "Error": [
+  "frontend/preview/previews/tabbar.preview.tsx:92",
+  "frontend/preview/previews/vtabbar.preview.tsx:83"
+ ],
+ "workspace": [
+  "frontend/preview/previews/treeview.preview.tsx:11",
+  "frontend/preview/previews/treeview.preview.tsx:11"
+ ],
+ "src": [
+  "frontend/preview/previews/treeview.preview.tsx:18",
+  "frontend/preview/previews/treeview.preview.tsx:18"
+ ],
+ "README.md": [
+  "frontend/preview/previews/treeview.preview.tsx:20",
+  "frontend/preview/previews/treeview.preview.tsx:20"
+ ],
+ "package.json": [
+  "frontend/preview/previews/treeview.preview.tsx:21",
+  "frontend/preview/previews/treeview.preview.tsx:21"
+ ],
+ "app": [
+  "frontend/preview/previews/treeview.preview.tsx:24",
+  "frontend/preview/previews/treeview.preview.tsx:24"
+ ],
+ "styles": [
+  "frontend/preview/previews/treeview.preview.tsx:25",
+  "frontend/preview/previews/treeview.preview.tsx:25"
+ ],
+ "main.tsx": [
+  "frontend/preview/previews/treeview.preview.tsx:36",
+  "frontend/preview/previews/treeview.preview.tsx:36"
+ ],
+ "router.ts": [
+  "frontend/preview/previews/treeview.preview.tsx:37",
+  "frontend/preview/previews/treeview.preview.tsx:37"
+ ],
+ "app.css": [
+  "frontend/preview/previews/treeview.preview.tsx:40",
+  "frontend/preview/previews/treeview.preview.tsx:40"
+ ],
+ "Terminal": [
+  "frontend/preview/previews/widgets.preview.tsx:41",
+  "frontend/preview/previews/widgets.preview.tsx:41"
+ ],
+ "Editor": [
+  "frontend/preview/previews/widgets.preview.tsx:49",
+  "frontend/preview/previews/widgets.preview.tsx:49"
+ ],
+ "Web": [
+  "frontend/preview/previews/widgets.preview.tsx:57",
+  "frontend/preview/previews/widgets.preview.tsx:57"
+ ],
+ "Sysinfo": [
+  "frontend/preview/previews/widgets.preview.tsx:73",
+  "frontend/preview/previews/widgets.preview.tsx:73"
+ ],
+ "and": [
+  "frontend/app/element/markdown.tsx:90",
+  "frontend/app/onboarding/onboarding-upgrade-v0146.tsx:38"
+ ],
+ "Alt": [
+  "frontend/app/aipanel/aipanel.tsx:139",
+  "frontend/app/element/quicktips.tsx:48"
+ ],
+ "English": [
+  "frontend/app/tab/tabcontextmenu.ts:54",
+  "frontend/app/tab/tabcontextmenu.ts:54"
+ ],
+ "z-last.txt": [
+  "frontend/app/treeview/treeview.test.ts:20",
+  "frontend/app/treeview/treeview.test.ts:20"
+ ],
+ "a-first.txt": [
+  "frontend/app/treeview/treeview.test.ts:22",
+  "frontend/app/treeview/treeview.test.ts:22"
+ ],
+ "one.txt": [
+  "frontend/app/treeview/treeview.test.ts:38",
+  "frontend/app/treeview/treeview.test.ts:38"
+ ],
+ "Shift": [
+  "frontend/app/aipanel/aipanel.tsx:132",
+  "frontend/app/aipanel/aipanel.tsx:146"
+ ],
+ "wsh": [
+  "frontend/app/onboarding/onboarding-upgrade-v0141.tsx:33",
+  "frontend/app/onboarding/onboarding-upgrade-v0146.tsx:47"
+ ],
+ "Durable SSH Sessions": [
+  "frontend/app/onboarding/onboarding-durable.tsx:43",
+  "frontend/app/onboarding/onboarding-upgrade-minor.tsx:49"
+ ],
+ "backgrounds.json": [
+  "frontend/app/onboarding/onboarding-upgrade-v0144.tsx:62",
+  "frontend/app/onboarding/onboarding-upgrade-v0144.tsx:64"
+ ],
+ "wsh badge": [
+  "frontend/app/onboarding/onboarding-upgrade-v0142.tsx:36",
+  "frontend/app/onboarding/onboarding-upgrade-v0142.tsx:42"
+ ],
+ "Preview": [
+  "frontend/app/view/preview/preview-model.tsx:292",
+  "frontend/builder/builder-apppanel.tsx:311"
+ ],
+ "time": [
+  "frontend/app/view/sysinfo/sysinfo.tsx:676",
+  "frontend/app/view/sysinfo/sysinfo.tsx:676"
+ ],
+ "SIGTERM": [
+  "frontend/app/view/processviewer/processviewer.tsx:939",
+  "frontend/app/view/processviewer/processviewer.tsx:939"
+ ],
+ "SIGINT": [
+  "frontend/app/view/processviewer/processviewer.tsx:940",
+  "frontend/app/view/processviewer/processviewer.tsx:940"
+ ],
+ "SIGHUP": [
+  "frontend/app/view/processviewer/processviewer.tsx:941",
+  "frontend/app/view/processviewer/processviewer.tsx:941"
+ ],
+ "SIGKILL": [
+  "frontend/app/view/processviewer/processviewer.tsx:942",
+  "frontend/app/view/processviewer/processviewer.tsx:942"
+ ],
+ "SIGUSR1": [
+  "frontend/app/view/processviewer/processviewer.tsx:943",
+  "frontend/app/view/processviewer/processviewer.tsx:943"
+ ],
+ "SIGUSR2": [
+  "frontend/app/view/processviewer/processviewer.tsx:944",
+  "frontend/app/view/processviewer/processviewer.tsx:944"
+ ],
+ "Wave Terminal": [
+  "emain/updater.ts:97",
+  "frontend/app/modals/about.tsx:32"
+ ],
+ "wsl://": [
+  "frontend/app/modals/conntypeahead.tsx:91",
+  "frontend/app/modals/conntypeahead.tsx:91"
+ ],
+ "Add to Context": [
+  "frontend/builder/builder-buildpanel.tsx:25",
+  "frontend/builder/builder-buildpanel.tsx:25"
+ ],
+ "Open DevTools": [
+  "frontend/builder/builder-apppanel.tsx:275",
+  "frontend/builder/builder-apppanel.tsx:275"
+ ],
+ "Switch App": [
+  "frontend/builder/builder-apppanel.tsx:282",
+  "frontend/builder/builder-apppanel.tsx:282"
+ ],
+ "New Window (hidden-1)": [
+  "emain/emain-menu.ts:158",
+  "emain/emain-menu.ts:158"
+ ],
+ "New Window (hidden-2)": [
+  "emain/emain-menu.ts:165",
+  "emain/emain-menu.ts:165"
+ ],
+ "Zoom In (hidden)": [
+  "emain/emain-menu.ts:257",
+  "emain/emain-menu.ts:257"
+ ],
+ "Zoom Out (hidden)": [
+  "emain/emain-menu.ts:279",
+  "emain/emain-menu.ts:279"
+ ],
+ "Wave Preview Server": [
+  "frontend/preview/preview.tsx:55"
+ ],
+ "Available previews:": [
+  "frontend/preview/preview.tsx:61"
+ ],
+ "full aifilediff block (mock WOS + mock WaveAI diff RPC)": [
+  "frontend/preview/previews/aifilediff.preview.tsx:55"
+ ],
+ "full deprecated waveai block with the FE-only replacement UI": [
+  "frontend/preview/previews/waveai.preview.tsx:45"
+ ],
+ "full sysinfo block (mock WOS + FE-only WPS events)": [
+  "frontend/preview/previews/sysinfo.preview.tsx:52"
+ ],
+ "Open a terminal": [
+  "frontend/preview/previews/widgets.preview.tsx:42"
+ ],
+ "Open a code editor": [
+  "frontend/preview/previews/widgets.preview.tsx:50"
+ ],
+ "Open a web browser": [
+  "frontend/preview/previews/widgets.preview.tsx:58"
+ ],
+ "Open file browser": [
+  "frontend/preview/previews/widgets.preview.tsx:66"
+ ],
+ "Open system info": [
+  "frontend/preview/previews/widgets.preview.tsx:74"
+ ],
+ "preview controls:": [
+  "frontend/preview/previews/widgets.preview.tsx:183"
+ ],
+ "normal": [
+  "frontend/preview/previews/widgets.preview.tsx:215"
+ ],
+ "dev mode (apps button)": [
+  "frontend/preview/previews/widgets.preview.tsx:216"
+ ],
+ "compact (200px)": [
+  "frontend/preview/previews/widgets.preview.tsx:217"
+ ],
+ "Onboarding features": [
+  "frontend/preview/previews/onboarding.preview.tsx:103"
+ ],
+ "Onboarding minor upgrade": [
+  "frontend/preview/previews/onboarding.preview.tsx:105"
+ ],
+ "Onboarding star ask": [
+  "frontend/preview/previews/onboarding.preview.tsx:107"
+ ],
+ "Onboarding patch updates": [
+  "frontend/preview/previews/onboarding.preview.tsx:109"
+ ],
+ "processviewer block (mock RPC — RemoteProcessListCommand)": [
+  "frontend/preview/previews/processviewer.preview.tsx:88"
+ ],
+ "full web block using preview mock fallback": [
+  "frontend/preview/previews/web.preview.tsx:19"
+ ],
+ "height || x": [
+  "frontend/layout/lib/utils.ts:21"
+ ],
+ "centerX1 && x": [
+  "frontend/layout/lib/utils.ts:29"
+ ],
+ "centerY1 && y": [
+  "frontend/layout/lib/utils.ts:29"
+ ],
+ "yOuter2 || x": [
+  "frontend/layout/lib/utils.ts:54"
+ ],
+ "maxX || curPoint.y": [
+  "frontend/layout/lib/layoutModel.ts:1186"
+ ],
+ "s.replace(/&/g, \"&amp;\").replace(/": [
+  "frontend/app/element/remark-mermaid-to-tag.ts:10"
+ ],
+ "WOS.getWaveObjectAtom": [
+  "frontend/app/tab/tabcontent.tsx:25"
+ ],
+ "void, React.RefObject": [
+  "frontend/app/hook/useDimensions.tsx:12"
+ ],
+ "any ? T[K] : T[K] extends object ? EnvContract": [
+  "frontend/app/waveenv/waveenv.ts:90"
+ ],
+ "p.type === \"data-tooluse\") as Array": [
+  "frontend/app/aipanel/aitooluse.tsx:355"
+ ],
+ "p.type === \"data-toolprogress\") as Array": [
+  "frontend/app/aipanel/aitooluse.tsx:358"
+ ],
+ "Ctrl": [
+  "frontend/app/aipanel/aipanel.tsx:145"
+ ],
+ "GPT-6 support": [
+  "frontend/app/onboarding/onboarding-upgrade-v0146.tsx:36"
+ ],
+ "wsh tab list": [
+  "frontend/app/onboarding/onboarding-upgrade-v0146.tsx:38"
+ ],
+ "wsh tab move": [
+  "frontend/app/onboarding/onboarding-upgrade-v0146.tsx:38"
+ ],
+ "Package updates and dependency upgrades": [
+  "frontend/app/onboarding/onboarding-upgrade-v0146.tsx:49"
+ ],
+ "SSH Sessions, Protected": [
+  "frontend/app/onboarding/onboarding-durable.tsx:50"
+ ],
+ "Close your laptop, switch networks, restart Wave — your remote sessions keep running.": [
+  "frontend/app/onboarding/onboarding-durable.tsx:54"
+ ],
+ "Shell state, running programs, and terminal history are all preserved": [
+  "frontend/app/onboarding/onboarding-durable.tsx:58"
+ ],
+ "Sessions automatically reconnect when your connection is restored": [
+  "frontend/app/onboarding/onboarding-durable.tsx:63"
+ ],
+ "Buffered output streams back in, never miss a line": [
+  "frontend/app/onboarding/onboarding-durable.tsx:68"
+ ],
+ "Magnify Blocks": [
+  "frontend/app/onboarding/onboarding-features.tsx:144"
+ ],
+ "Use the magnify feature to work with complex outputs and large files more efficiently.": [
+  "frontend/app/onboarding/onboarding-features.tsx:154"
+ ],
+ "Viewing/Editing Files": [
+  "frontend/app/onboarding/onboarding-features.tsx:214"
+ ],
+ "and remote": [
+  "frontend/app/onboarding/onboarding-features.tsx:221"
+ ],
+ "GPT-5.1 Model": [
+  "frontend/app/onboarding/onboarding-upgrade-v0123.tsx:23"
+ ],
+ "Thinking Mode Toggle": [
+  "frontend/app/onboarding/onboarding-upgrade-v0123.tsx:27"
+ ],
+ "Fixed path mismatch issue when restoring AI write file backups": [
+  "frontend/app/onboarding/onboarding-upgrade-v0123.tsx:30"
+ ],
+ "Enhanced Input Handling": [
+  "frontend/app/onboarding/onboarding-upgrade-v0123.tsx:45"
+ ],
+ "Image Paste Support": [
+  "frontend/app/onboarding/onboarding-upgrade-v0123.tsx:48"
+ ],
+ "Shift+Enter now inserts newlines by default for multi-line commands": [
+  "frontend/app/onboarding/onboarding-upgrade-v0123.tsx:51"
+ ],
+ "Fixed duplicate text issue when switching input methods (IME)": [
+  "frontend/app/onboarding/onboarding-upgrade-v0123.tsx:52"
+ ],
+ "Secret Store": [
+  "frontend/app/onboarding/onboarding-upgrade-v0123.tsx:63"
+ ],
+ "Secret Management Widget": [
+  "frontend/app/onboarding/onboarding-upgrade-v0123.tsx:67"
+ ],
+ "wsh secret list/get/set": [
+  "frontend/app/onboarding/onboarding-upgrade-v0123.tsx:71"
+ ],
+ "Vertical Tab Bar": [
+  "frontend/app/onboarding/onboarding-upgrade-v0144.tsx:19"
+ ],
+ "New Vertical Tab Bar Option": [
+  "frontend/app/onboarding/onboarding-upgrade-v0144.tsx:23"
+ ],
+ "xterm.js v6.0.0 Upgrade": [
+  "frontend/app/onboarding/onboarding-upgrade-v0144.tsx:41"
+ ],
+ "macOS First Click": [
+  "frontend/app/onboarding/onboarding-upgrade-v0144.tsx:58"
+ ],
+ "presets/bg.json": [
+  "frontend/app/onboarding/onboarding-upgrade-v0144.tsx:64"
+ ],
+ "Config Errors Moved": [
+  "frontend/app/onboarding/onboarding-upgrade-v0144.tsx:67"
+ ],
+ "WaveConfig now warns on Unsaved Changes": [
+  "frontend/app/onboarding/onboarding-upgrade-v0144.tsx:70"
+ ],
+ "Preview streaming fixes for images/videos": [
+  "frontend/app/onboarding/onboarding-upgrade-v0144.tsx:71"
+ ],
+ "Deprecated legacy AI widget has been removed": [
+  "frontend/app/onboarding/onboarding-upgrade-v0144.tsx:72"
+ ],
+ "Session Protection": [
+  "frontend/app/onboarding/onboarding-upgrade-v0140.tsx:35"
+ ],
+ "Visual Status Indicators": [
+  "frontend/app/onboarding/onboarding-upgrade-v0140.tsx:38"
+ ],
+ "Flexible Configuration": [
+  "frontend/app/onboarding/onboarding-upgrade-v0140.tsx:41"
+ ],
+ "Connection Keepalives": [
+  "frontend/app/onboarding/onboarding-upgrade-v0140.tsx:60"
+ ],
+ "Stalled Connection Detection": [
+  "frontend/app/onboarding/onboarding-upgrade-v0140.tsx:63"
+ ],
+ "Image Support": [
+  "frontend/app/onboarding/onboarding-upgrade-v0140.tsx:79"
+ ],
+ "Stop Generation": [
+  "frontend/app/onboarding/onboarding-upgrade-v0140.tsx:82"
+ ],
+ "Improved Auto-scrolling": [
+  "frontend/app/onboarding/onboarding-upgrade-v0140.tsx:85"
+ ],
+ "Enhanced Context Menu": [
+  "frontend/app/onboarding/onboarding-upgrade-v0140.tsx:101"
+ ],
+ "OSC 52 Clipboard Support": [
+  "frontend/app/onboarding/onboarding-upgrade-v0140.tsx:104"
+ ],
+ "Integrated Window Layout": [
+  "frontend/app/onboarding/onboarding-upgrade-v0131.tsx:25"
+ ],
+ "Git Bash Auto-Detection": [
+  "frontend/app/onboarding/onboarding-upgrade-v0131.tsx:29"
+ ],
+ "SSH Agent Fallback": [
+  "frontend/app/onboarding/onboarding-upgrade-v0131.tsx:32"
+ ],
+ "Updated Focus Keybinding": [
+  "frontend/app/onboarding/onboarding-upgrade-v0131.tsx:35"
+ ],
+ "Refreshed Visual Design": [
+  "frontend/app/onboarding/onboarding-upgrade-v0131.tsx:52"
+ ],
+ "BYOK Without Telemetry": [
+  "frontend/app/onboarding/onboarding-upgrade-v0131.tsx:56"
+ ],
+ "New Scrolling Keybindings": [
+  "frontend/app/onboarding/onboarding-upgrade-v0131.tsx:73"
+ ],
+ "Block &amp; Tab Badges": [
+  "frontend/app/onboarding/onboarding-upgrade-v0142.tsx:23"
+ ],
+ "Block Badges Roll Up to Tabs": [
+  "frontend/app/onboarding/onboarding-upgrade-v0142.tsx:27"
+ ],
+ "Bell Indicator On by Default": [
+  "frontend/app/onboarding/onboarding-upgrade-v0142.tsx:31"
+ ],
+ "term:bellindicator": [
+  "frontend/app/onboarding/onboarding-upgrade-v0142.tsx:32"
+ ],
+ "Claude Code Integration": [
+  "frontend/app/onboarding/onboarding-upgrade-v0142.tsx:42"
+ ],
+ "Directory Preview": [
+  "frontend/app/onboarding/onboarding-upgrade-v0142.tsx:70"
+ ],
+ "Search Bar": [
+  "frontend/app/onboarding/onboarding-upgrade-v0142.tsx:74"
+ ],
+ "Terminal Fixes": [
+  "frontend/app/onboarding/onboarding-upgrade-v0141.tsx:19"
+ ],
+ "Claude Code Scroll Fix": [
+  "frontend/app/onboarding/onboarding-upgrade-v0141.tsx:23"
+ ],
+ "IME Fix": [
+  "frontend/app/onboarding/onboarding-upgrade-v0141.tsx:26"
+ ],
+ "Scroll Position on Resize": [
+  "frontend/app/onboarding/onboarding-upgrade-v0141.tsx:29"
+ ],
+ "Terminal Scrollback Save": [
+  "frontend/app/onboarding/onboarding-upgrade-v0141.tsx:32"
+ ],
+ "New Config Options": [
+  "frontend/app/onboarding/onboarding-upgrade-v0141.tsx:45"
+ ],
+ "Focus Follows Cursor": [
+  "frontend/app/onboarding/onboarding-upgrade-v0141.tsx:49"
+ ],
+ "app:focusfollowscursor": [
+  "frontend/app/onboarding/onboarding-upgrade-v0141.tsx:49"
+ ],
+ "Terminal Cursor Style &amp; Blink": [
+  "frontend/app/onboarding/onboarding-upgrade-v0141.tsx:53"
+ ],
+ "Vim-Style Block Navigation": [
+  "frontend/app/onboarding/onboarding-upgrade-v0141.tsx:57"
+ ],
+ "New AI Providers": [
+  "frontend/app/onboarding/onboarding-upgrade-v0141.tsx:60"
+ ],
+ "Welcome to Wave v0.14!": [
+  "frontend/app/onboarding/onboarding-upgrade-minor.tsx:34"
+ ],
+ "New in v0.13:": [
+  "frontend/app/onboarding/onboarding-upgrade-minor.tsx:58"
+ ],
+ "New in v0.14:": [
+  "frontend/app/onboarding/onboarding-upgrade-minor.tsx:63"
+ ],
+ "Wave AI File Editing": [
+  "frontend/app/onboarding/onboarding-upgrade-v0122.tsx:19"
+ ],
+ "File Write Tool": [
+  "frontend/app/onboarding/onboarding-upgrade-v0122.tsx:23"
+ ],
+ "Visual Diff Preview": [
+  "frontend/app/onboarding/onboarding-upgrade-v0122.tsx:27"
+ ],
+ "Easy Rollback": [
+  "frontend/app/onboarding/onboarding-upgrade-v0122.tsx:31"
+ ],
+ "Drag & drop files from preview viewer directly to Wave AI": [
+  "frontend/app/onboarding/onboarding-upgrade-v0122.tsx:48"
+ ],
+ "Adjustable thinking level and max output tokens per chat": [
+  "frontend/app/onboarding/onboarding-upgrade-v0122.tsx:52"
+ ],
+ "Improved tool descriptions and input validations": [
+  "frontend/app/onboarding/onboarding-upgrade-v0122.tsx:53"
+ ],
+ "Fixed significant memory leak in the RPC system": [
+  "frontend/app/onboarding/onboarding-upgrade-v0122.tsx:69"
+ ],
+ "Config file schema validation restored": [
+  "frontend/app/onboarding/onboarding-upgrade-v0122.tsx:70"
+ ],
+ "Fixed PowerShell 5.x regression": [
+  "frontend/app/onboarding/onboarding-upgrade-v0122.tsx:71"
+ ],
+ "Widget Access ON": [
+  "frontend/app/onboarding/fakechat.tsx:216"
+ ],
+ "Welcome to Wave Terminal": [
+  "frontend/app/onboarding/onboarding.tsx:88"
+ ],
+ "Support us on GitHub": [
+  "frontend/app/onboarding/onboarding.tsx:108"
+ ],
+ "open source": [
+  "frontend/app/onboarding/onboarding.tsx:110"
+ ],
+ "open-model": [
+  "frontend/app/onboarding/onboarding.tsx:110"
+ ],
+ "No problem, we respect your privacy.": [
+  "frontend/app/onboarding/onboarding.tsx:217"
+ ],
+ "Local AI & BYOK": [
+  "frontend/app/onboarding/onboarding-upgrade-v0130.tsx:19"
+ ],
+ "OpenAI-Compatible API": [
+  "frontend/app/onboarding/onboarding-upgrade-v0130.tsx:23"
+ ],
+ "Google Gemini": [
+  "frontend/app/onboarding/onboarding-upgrade-v0130.tsx:27"
+ ],
+ "Provider Presets": [
+  "frontend/app/onboarding/onboarding-upgrade-v0130.tsx:30"
+ ],
+ "Multiple AI Modes": [
+  "frontend/app/onboarding/onboarding-upgrade-v0130.tsx:34"
+ ],
+ "Configuration Widget": [
+  "frontend/app/onboarding/onboarding-upgrade-v0130.tsx:46"
+ ],
+ "New Config Interface": [
+  "frontend/app/onboarding/onboarding-upgrade-v0130.tsx:50"
+ ],
+ "Better Organization": [
+  "frontend/app/onboarding/onboarding-upgrade-v0130.tsx:53"
+ ],
+ "Integrated Secrets": [
+  "frontend/app/onboarding/onboarding-upgrade-v0130.tsx:57"
+ ],
+ "Terminal Updates": [
+  "frontend/app/onboarding/onboarding-upgrade-v0130.tsx:70"
+ ],
+ "Bracketed Paste Mode": [
+  "frontend/app/onboarding/onboarding-upgrade-v0130.tsx:74"
+ ],
+ "Windows Paste Fix": [
+  "frontend/app/onboarding/onboarding-upgrade-v0130.tsx:78"
+ ],
+ "SSH Password Storage": [
+  "frontend/app/onboarding/onboarding-upgrade-v0130.tsx:81"
+ ],
+ "Process Viewer": [
+  "frontend/app/onboarding/onboarding-upgrade-v0145.tsx:19"
+ ],
+ "Quake Mode": [
+  "frontend/app/onboarding/onboarding-upgrade-v0145.tsx:36"
+ ],
+ "app:globalhotkey": [
+  "frontend/app/onboarding/onboarding-upgrade-v0145.tsx:37"
+ ],
+ "Drag &amp; Drop Files into Terminal": [
+  "frontend/app/onboarding/onboarding-upgrade-v0145.tsx:40"
+ ],
+ "app:showsplitbuttons": [
+  "frontend/app/onboarding/onboarding-upgrade-v0145.tsx:44"
+ ],
+ "Toggle the widgets sidebar on and off from the View menu": [
+  "frontend/app/onboarding/onboarding-upgrade-v0145.tsx:46"
+ ],
+ "F2 to rename the active tab": [
+  "frontend/app/onboarding/onboarding-upgrade-v0145.tsx:47"
+ ],
+ "Mouse back/forward buttons now navigate in web widgets": [
+  "frontend/app/onboarding/onboarding-upgrade-v0145.tsx:48"
+ ],
+ "OSC 7 Support": [
+  "frontend/app/onboarding/onboarding-upgrade-v0121.tsx:25"
+ ],
+ "Shell Context Tracking": [
+  "frontend/app/onboarding/onboarding-upgrade-v0121.tsx:29"
+ ],
+ "Display reasoning summaries while waiting for AI responses": [
+  "frontend/app/onboarding/onboarding-upgrade-v0121.tsx:47"
+ ],
+ "Added feedback buttons (thumbs up/down) for AI responses": [
+  "frontend/app/onboarding/onboarding-upgrade-v0121.tsx:52"
+ ],
+ "Added copy button to easily copy AI responses to clipboard": [
+  "frontend/app/onboarding/onboarding-upgrade-v0121.tsx:53"
+ ],
+ "Mobile user agent emulation support for web widgets": [
+  "frontend/app/onboarding/onboarding-upgrade-v0121.tsx:67"
+ ],
+ "Fixed padding for header buttons in code editor": [
+  "frontend/app/onboarding/onboarding-upgrade-v0121.tsx:68"
+ ],
+ "Restored syntax highlighting in code editor preview blocks": [
+  "frontend/app/onboarding/onboarding-upgrade-v0121.tsx:69"
+ ],
+ "Exit Code:": [
+  "frontend/app/view/term/term-model.ts:222"
+ ],
+ "Multi Input ON": [
+  "frontend/app/view/term/term-model.ts:233"
+ ],
+ "Click to Start": [
+  "frontend/app/view/term/term-model.ts:356"
+ ],
+ "No scrollback content to save.": [
+  "frontend/app/view/term/term-model.ts:1153"
+ ],
+ "dummy data": [
+  "frontend/app/view/preview/csvview.tsx:156"
+ ],
+ "Deleting a directory requires the recursive flag. Proceed?": [
+  "frontend/app/view/preview/preview-directory-utils.tsx:135"
+ ],
+ "Delete Recursively": [
+  "frontend/app/view/preview/preview-directory-utils.tsx:139"
+ ],
+ "dummy-data": [
+  "frontend/app/view/preview/preview-directory.tsx:481"
+ ],
+ "This copy operation will overwrite an existing file. Would you like to continue?": [
+  "frontend/app/view/preview/preview-directory.tsx:752"
+ ],
+ "Delete Then Copy": [
+  "frontend/app/view/preview/preview-directory.tsx:756"
+ ],
+ "Sync": [
+  "frontend/app/view/preview/preview-directory.tsx:763"
+ ],
+ "Loading ...": [
+  "frontend/app/view/preview/preview-model.tsx:270"
+ ],
+ "Read Only": [
+  "frontend/app/view/preview/preview-model.tsx:277"
+ ],
+ "Save": [
+  "frontend/app/view/preview/preview-model.tsx:284"
+ ],
+ "Edit": [
+  "frontend/app/view/preview/preview-model.tsx:300"
+ ],
+ "Load": [
+  "frontend/app/view/processviewer/processviewer.tsx:796"
+ ],
+ "bookmarks.json": [
+  "frontend/app/view/webview/webview.tsx:789"
+ ],
+ "favicon": [
+  "frontend/app/suggestion/suggestion.tsx:90"
+ ],
+ "settings": [
+  "frontend/app/workspace/widgets.tsx:600"
+ ],
+ "apps": [
+  "frontend/app/workspace/widgets.tsx:607"
+ ],
+ "Build Output": [
+  "frontend/builder/builder-buildpanel.tsx:107"
+ ],
+ "Waiting for output...": [
+  "frontend/builder/builder-buildpanel.tsx:141"
+ ],
+ "Create New WaveApp": [
+  "frontend/builder/app-selection-modal.tsx:54"
+ ],
+ "my-app": [
+  "frontend/builder/app-selection-modal.tsx:70"
+ ],
+ "Loading apps...": [
+  "frontend/builder/app-selection-modal.tsx:178"
+ ],
+ "Select a WaveApp to Edit": [
+  "frontend/builder/app-selection-modal.tsx:186"
+ ],
+ "Existing WaveApps": [
+  "frontend/builder/app-selection-modal.tsx:199"
+ ],
+ "Close error": [
+  "frontend/builder/builder-apppanel.tsx:95"
+ ],
+ "Code": [
+  "frontend/builder/builder-apppanel.tsx:319"
+ ],
+ "Config/Data": [
+  "frontend/builder/builder-apppanel.tsx:326"
+ ],
+ "Secrets": [
+  "frontend/builder/builder-apppanel.tsx:341"
+ ],
+ "More options": [
+  "frontend/builder/builder-apppanel.tsx:359"
+ ],
+ "Running Wave Dev Build": [
+  "frontend/builder/builder-app.tsx:48"
+ ],
+ "This action cannot be undone.": [
+  "frontend/builder/tabs/builder-filestab.tsx:168"
+ ],
+ "Static Files": [
+  "frontend/builder/tabs/builder-filestab.tsx:316"
+ ],
+ "Refresh file list": [
+  "frontend/builder/tabs/builder-filestab.tsx:322"
+ ],
+ "Loading files...": [
+  "frontend/builder/tabs/builder-filestab.tsx:351"
+ ],
+ "No files yet. Drag and drop files here or click \"Add File\" to get started.": [
+  "frontend/builder/tabs/builder-filestab.tsx:355"
+ ],
+ "File options": [
+  "frontend/builder/tabs/builder-filestab.tsx:383"
+ ],
+ "No builder app selected": [
+  "frontend/builder/tabs/builder-codetab.tsx:58"
+ ],
+ "Loading app.go...": [
+  "frontend/builder/tabs/builder-codetab.tsx:66"
+ ],
+ "Required": [
+  "frontend/builder/tabs/builder-secrettab.tsx:43"
+ ],
+ "Optional": [
+  "frontend/builder/tabs/builder-secrettab.tsx:46"
+ ],
+ "Error Setting Secret": [
+  "frontend/builder/tabs/builder-secrettab.tsx:119"
+ ],
+ "Set and Map Secret": [
+  "frontend/builder/tabs/builder-secrettab.tsx:137"
+ ],
+ "Paste secret value here...": [
+  "frontend/builder/tabs/builder-secrettab.tsx:145"
+ ],
+ "Secret Bindings": [
+  "frontend/builder/tabs/builder-secrettab.tsx:250"
+ ],
+ "App Not Running": [
+  "frontend/builder/tabs/builder-configdatatab.tsx:17"
+ ],
+ "Error Loading Data": [
+  "frontend/builder/tabs/builder-configdatatab.tsx:36"
+ ],
+ "Loading data...": [
+  "frontend/builder/tabs/builder-configdatatab.tsx:53"
+ ],
+ "Config & Data": [
+  "frontend/builder/tabs/builder-configdatatab.tsx:179"
+ ],
+ "Copy Config": [
+  "frontend/builder/tabs/builder-configdatatab.tsx:196"
+ ],
+ "Copy Data": [
+  "frontend/builder/tabs/builder-configdatatab.tsx:210"
+ ],
+ "No App to Preview": [
+  "frontend/builder/tabs/builder-previewtab.tsx:17"
+ ],
+ "app.go": [
+  "frontend/builder/tabs/builder-previewtab.tsx:24"
+ ],
+ "Secrets Required": [
+  "frontend/builder/tabs/builder-previewtab.tsx:71"
+ ],
+ "Build Error": [
+  "frontend/builder/tabs/builder-previewtab.tsx:95"
+ ],
+ "App is Building...": [
+  "frontend/builder/tabs/builder-previewtab.tsx:129"
+ ],
+ "App is Not Running": [
+  "frontend/builder/tabs/builder-previewtab.tsx:154"
+ ],
+ "Starting...": [
+  "frontend/builder/tabs/builder-previewtab.tsx:167"
+ ],
+ "void): Promise": [
+  "emain/emain-wavesrv.ts:55"
+ ]
+}

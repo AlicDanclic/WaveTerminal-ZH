@@ -15,7 +15,10 @@ import { useDimensionsWithExistingRef } from "@/app/hook/useDimensions";
 import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import type { MetaKeyAtomFnType, WaveEnv, WaveEnvSubset } from "@/app/waveenv/waveenv";
+import { t } from "@/i18n/i18n";
 import { OverlayScrollbarsComponent, OverlayScrollbarsComponentRef } from "overlayscrollbars-react";
+import { computeBarFraction, formatMetricName, formatMetricValue } from "./sysinfo-bars";
+import { TransfersPanel } from "./transfers-panel";
 
 export type SysinfoEnv = WaveEnvSubset<{
     rpc: {
@@ -26,10 +29,79 @@ export type SysinfoEnv = WaveEnvSubset<{
         fullConfigAtom: WaveEnv["atoms"]["fullConfigAtom"];
     };
     getConnStatusAtom: WaveEnv["getConnStatusAtom"];
-    getBlockMetaKeyAtom: MetaKeyAtomFnType<"graph:numpoints" | "sysinfo:type" | "connection" | "count">;
+    getBlockMetaKeyAtom: MetaKeyAtomFnType<
+        "graph:numpoints" | "sysinfo:type" | "sysinfo:mode" | "connection" | "count"
+    >;
 }>;
 
 const DefaultNumPoints = 120;
+
+type SysinfoMode = "chart" | "bars" | "transfers";
+
+const DiskMetricRegex = /^disk:(\d+):(percent|used|free|total)$/;
+
+// 把采集端下发的 labels（挂载点名称）转成 plotMeta 条目：
+//   disk:<i>:percent -> 百分比条（0..100）
+//   disk:<i>:used/free/total -> GB 条（满量程 disk:<i>:total）
+function diskMetaFromLabels(labels: Record<string, string>, baseMeta: Map<string, TimeSeriesMeta>): Map<string, TimeSeriesMeta> {
+    if (labels == null) {
+        return baseMeta;
+    }
+    const meta = new Map(baseMeta);
+    for (const key of Object.keys(labels)) {
+        const match = /^disk:(\d+)$/.exec(key);
+        if (match == null) {
+            continue;
+        }
+        const prefix = key;
+        const label = labels[key];
+        const pctKey = `${prefix}:percent`;
+        if (!meta.has(pctKey)) {
+            meta.set(pctKey, {
+                name: label,
+                label: "%",
+                miny: 0,
+                maxy: 100,
+                color: "var(--sysinfo-disk-color)",
+                decimalPlaces: 0,
+            } as TimeSeriesMeta);
+        }
+        for (const part of ["used", "free", "total"]) {
+            const metricKey = `${prefix}:${part}`;
+            if (meta.has(metricKey)) {
+                continue;
+            }
+            meta.set(metricKey, {
+                name: labels[`${prefix}:used`] ? `${label} ${part}` : label,
+                label: "GB",
+                miny: 0,
+                maxy: `${prefix}:total`,
+                color: "var(--sysinfo-disk-color)",
+                decimalPlaces: 1,
+            } as TimeSeriesMeta);
+        }
+    }
+    return meta;
+}
+
+// 从当前数据点里取出所有挂载点的磁盘指标（按编号排序）
+function diskMetricsFromData(dataItem: DataItem, suffix: string): string[] {
+    if (dataItem == null) {
+        return [];
+    }
+    const keys = Object.keys(dataItem)
+        .map((key) => {
+            const match = DiskMetricRegex.exec(key);
+            return match != null && match[2] === suffix ? { key, idx: parseInt(match[1], 10) } : null;
+        })
+        .filter((item) => item != null)
+        .sort((a, b) => a.idx - b.idx)
+        .map((item) => item.key);
+    if (keys.length === 0 && suffix === "percent") {
+        return ["disk:percent"];
+    }
+    return keys;
+}
 
 type DataItem = {
     ts: number;
@@ -68,6 +140,21 @@ const PlotTypes: object = {
     "CPU + Mem": function (_dataItem: DataItem): Array<string> {
         return ["cpu", "mem:used"];
     },
+    Disk: function (_dataItem: DataItem): Array<string> {
+        return ["disk:used"];
+    },
+    "Disk %": function (_dataItem: DataItem): Array<string> {
+        return ["disk:percent"];
+    },
+    "CPU + Mem + Disk": function (_dataItem: DataItem): Array<string> {
+        return ["cpu", "mem:used", "disk:percent"];
+    },
+    "All Disks": function (dataItem: DataItem): Array<string> {
+        return diskMetricsFromData(dataItem, "percent");
+    },
+    "All Disks (GB)": function (dataItem: DataItem): Array<string> {
+        return diskMetricsFromData(dataItem, "used");
+    },
     "All CPU": function (dataItem: DataItem): Array<string> {
         return Object.keys(dataItem)
             .filter((item) => item.startsWith("cpu") && item != "cpu")
@@ -79,12 +166,38 @@ const PlotTypes: object = {
     },
 };
 
+function defaultDiskMeta(name: string, maxY: string): TimeSeriesMeta {
+    return {
+        name: name,
+        label: "GB",
+        miny: 0,
+        maxy: maxY,
+        color: "var(--sysinfo-disk-color)",
+        decimalPlaces: 1,
+    };
+}
+
+function defaultPercentMeta(name: string): TimeSeriesMeta {
+    return {
+        name: name,
+        label: "%",
+        miny: 0,
+        maxy: 100,
+        color: "var(--sysinfo-disk-color)",
+        decimalPlaces: 0,
+    };
+}
+
 const DefaultPlotMeta = {
     cpu: defaultCpuMeta("CPU %"),
     "mem:total": defaultMemMeta("Memory Total", "mem:total"),
     "mem:used": defaultMemMeta("Memory Used", "mem:total"),
     "mem:free": defaultMemMeta("Memory Free", "mem:total"),
     "mem:available": defaultMemMeta("Memory Available", "mem:total"),
+    "disk:total": defaultDiskMeta("Disk Total", "disk:total"),
+    "disk:used": defaultDiskMeta("Disk Used", "disk:total"),
+    "disk:free": defaultDiskMeta("Disk Free", "disk:total"),
+    "disk:percent": defaultPercentMeta("Disk %"),
 };
 for (let i = 0; i < 32; i++) {
     DefaultPlotMeta[`cpu:${i}`] = defaultCpuMeta(`Core ${i}`);
@@ -124,6 +237,7 @@ class SysinfoViewModel implements ViewModel {
     plotMetaAtom: jotai.PrimitiveAtom<Map<string, TimeSeriesMeta>>;
     endIconButtons: jotai.Atom<IconButtonDecl[]>;
     plotTypeSelectedAtom: jotai.Atom<string>;
+    modeAtom: jotai.Atom<SysinfoMode>;
     env: SysinfoEnv;
 
     constructor({ blockId, waveEnv }: ViewModelInitType) {
@@ -210,6 +324,16 @@ class SysinfoViewModel implements ViewModel {
                 return ["cpu"];
             }
         });
+        this.modeAtom = jotai.atom((get): SysinfoMode => {
+            const mode = get(this.env.getBlockMetaKeyAtom(blockId, "sysinfo:mode"));
+            if (mode == "chart") {
+                return "chart";
+            }
+            if (mode == "transfers") {
+                return "transfers";
+            }
+            return "bars";
+        });
         this.plotTypeSelectedAtom = jotai.atom((get) => {
             const plotType = get(this.env.getBlockMetaKeyAtom(blockId, "sysinfo:type"));
             if (plotType == null || typeof plotType != "string") {
@@ -265,6 +389,10 @@ class SysinfoViewModel implements ViewModel {
             }
             this.getDefaultData();
             const initialDataItems: DataItem[] = initialData.map(convertWaveEventToDataItem);
+            const lastEvent = initialData[initialData.length - 1] as any;
+            if (lastEvent?.data?.labels != null) {
+                globalStore.set(this.plotMetaAtom, diskMetaFromLabels(lastEvent.data.labels, globalStore.get(this.plotMetaAtom)));
+            }
             // splice the initial data into the default data (replacing the newest points)
             //newData.splice(newData.length - initialDataItems.length, initialDataItems.length, ...initialDataItems);
             globalStore.set(this.addInitialDataAtom, initialDataItems);
@@ -308,8 +436,48 @@ class SysinfoViewModel implements ViewModel {
         }
 
         fullMenu.push({
-            label: "Plot Type",
+            label: t("Plot Type"),
             submenu: submenu,
+        });
+        const currentMode = globalStore.get(this.modeAtom);
+        const modeSubmenu: ContextMenuItem[] = [
+            {
+                label: t("Horizontal Bars"),
+                type: "checkbox",
+                checked: currentMode == "bars",
+                click: async () => {
+                    await this.env.rpc.SetMetaCommand(TabRpcClient, {
+                        oref: makeORef("block", this.blockId),
+                        meta: { "sysinfo:mode": "bars" },
+                    });
+                },
+            },
+            {
+                label: t("Line Chart"),
+                type: "checkbox",
+                checked: currentMode == "chart",
+                click: async () => {
+                    await this.env.rpc.SetMetaCommand(TabRpcClient, {
+                        oref: makeORef("block", this.blockId),
+                        meta: { "sysinfo:mode": "chart" },
+                    });
+                },
+            },
+        ];
+        modeSubmenu.push({
+            label: t("Transfer Center"),
+            type: "checkbox",
+            checked: currentMode == "transfers",
+            click: async () => {
+                await this.env.rpc.SetMetaCommand(TabRpcClient, {
+                    oref: makeORef("block", this.blockId),
+                    meta: { "sysinfo:mode": "transfers" },
+                });
+            },
+        });
+        fullMenu.push({
+            label: t("Display Mode"),
+            submenu: modeSubmenu,
         });
         fullMenu.push({ type: "separator" });
         return fullMenu;
@@ -370,6 +538,10 @@ function SysinfoView({ model, blockId }: SysinfoViewProps) {
                     return;
                 }
                 const dataItem = convertWaveEventToDataItem(event);
+                const eventLabels = (event as any)?.data?.labels;
+                if (eventLabels != null) {
+                    globalStore.set(model.plotMetaAtom, diskMetaFromLabels(eventLabels, globalStore.get(model.plotMetaAtom)));
+                }
                 const prevData = globalStore.get(model.dataAtom);
                 const prevLastTs = prevData[prevData.length - 1]?.ts ?? 0;
                 if (dataItem.ts - prevLastTs > 2000) {
@@ -522,12 +694,87 @@ function SingleLinePlot({
     return <div ref={containerRef} className="min-h-[100px]" />;
 }
 
+// 横向条形图模式（默认）：只显示「当前值」的进度条，比时间序列节省纵向空间。
+type SysinfoBarsProps = {
+    plotData: DataItem[];
+    yvals: string[];
+    plotMeta: Map<string, TimeSeriesMeta>;
+};
+
+function SysinfoBarsView({ plotData, yvals, plotMeta }: SysinfoBarsProps) {
+    const last = plotData[plotData.length - 1];
+    const rows = yvals.map((yval) => {
+        const meta = plotMeta.get(yval);
+        const maxValue = resolveDomainBound(meta?.maxy, last) ?? 100;
+        const minValue = resolveDomainBound(meta?.miny, last) ?? 0;
+        const rawValue = last?.[yval];
+        return {
+            yval,
+            name: formatMetricName(yval, meta),
+            valueText: formatMetricValue(rawValue, meta),
+            frac: computeBarFraction(rawValue, minValue, maxValue),
+            color: meta?.color ?? "var(--accent-color)",
+            hasValue: Number.isFinite(rawValue),
+        };
+    });
+    // 磁盘指标整组缺失（旧版远端 wsh 不上报 disk:*）时给出明确提示，而不是只留灰条
+    const missingDisk = rows.some((row) => row.yval.startsWith("disk:") && !row.hasValue);
+    const twoCols = rows.length > 8;
+    return (
+        <OverlayScrollbarsComponent
+            className="flex flex-col flex-grow mb-0 overflow-y-auto"
+            options={{ scrollbars: { autoHide: "leave" } }}
+        >
+            {missingDisk && (
+                <div className="px-2 pt-1 text-[11px] leading-[14px]" style={{ color: "var(--secondary-text-color)" }}>
+                    {t("Disk metrics not reported by this host (wsh may be out of date)")}
+                </div>
+            )}
+            <div className={clsx("p-2 gap-x-4 gap-y-[6px]", twoCols ? "grid grid-cols-2" : "flex flex-col")}>
+                {rows.map((row) => (
+                    <div key={`bar-${row.yval}`} className="flex items-center gap-2 min-w-0">
+                        <div
+                            className="w-[72px] shrink-0 truncate text-[11px] leading-[14px]"
+                            style={{ color: "var(--secondary-text-color)" }}
+                            title={row.name}
+                        >
+                            {row.name}
+                        </div>
+                        <div
+                            className="relative h-[10px] flex-1 rounded-[3px] overflow-hidden"
+                            style={{ background: "var(--border-color)" }}
+                        >
+                            <div
+                                className="h-full rounded-[3px] transition-[width] duration-300 ease-out"
+                                style={{ width: `${(row.frac * 100).toFixed(2)}%`, background: row.color }}
+                            />
+                        </div>
+                        <div
+                            className="w-[56px] shrink-0 text-right text-[11px] leading-[14px] tabular-nums"
+                            style={{ color: "var(--main-text-color)" }}
+                        >
+                            {row.valueText}
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </OverlayScrollbarsComponent>
+    );
+}
+
 const SysinfoViewInner = React.memo(({ model }: SysinfoViewProps) => {
     const plotData = jotai.useAtomValue(model.dataAtom);
     const yvals = jotai.useAtomValue(model.metrics);
     const plotMeta = jotai.useAtomValue(model.plotMetaAtom);
+    const mode = jotai.useAtomValue(model.modeAtom);
     const osRef = React.useRef<OverlayScrollbarsComponentRef>(null);
     const targetLen = jotai.useAtomValue(model.numPoints) + 1;
+    if (mode == "transfers") {
+        return <TransfersPanel />;
+    }
+    if (mode == "bars" && plotData && plotData.length > 0) {
+        return <SysinfoBarsView plotData={plotData} yvals={yvals} plotMeta={plotMeta} />;
+    }
     let title = false;
     let cols2 = false;
     if (yvals.length > 1) {

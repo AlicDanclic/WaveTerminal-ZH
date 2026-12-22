@@ -1,6 +1,7 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { t } from "@/i18n/i18n";
 import { autoUpdate, FloatingPortal, Middleware, offset, useFloating } from "@floating-ui/react";
 import clsx from "clsx";
 import { atom, useAtom, WritableAtom } from "jotai";
@@ -129,7 +130,7 @@ const SearchComponent = ({
     const prevDecl: IconButtonDecl = {
         elemtype: "iconbutton",
         icon: "chevron-up",
-        title: "Previous Result (Shift+Enter)",
+        title: t("Previous Result (Shift+Enter)"),
         disabled: numResults === 0,
         click: onPrevWrapper,
     };
@@ -137,7 +138,7 @@ const SearchComponent = ({
     const nextDecl: IconButtonDecl = {
         elemtype: "iconbutton",
         icon: "chevron-down",
-        title: "Next Result (Enter)",
+        title: t("Next Result (Enter)"),
         disabled: numResults === 0,
         click: onNextWrapper,
     };
@@ -145,7 +146,7 @@ const SearchComponent = ({
     const closeDecl: IconButtonDecl = {
         elemtype: "iconbutton",
         icon: "xmark-large",
-        title: "Close (Esc)",
+        title: t("Close (Esc)"),
         click: () => setIsOpen(false),
     };
 
@@ -160,7 +161,7 @@ const SearchComponent = ({
                     <div className="search-container" style={{ ...floatingStyles }} ref={refs.setFloating}>
                         <Input
                             ref={inputRef}
-                            placeholder="Search"
+                            placeholder={t("Search")}
                             value={search}
                             onChange={setSearch}
                             onKeyDown={onKeyDown}
@@ -169,7 +170,7 @@ const SearchComponent = ({
                         <div
                             className={clsx("search-results", { hidden: numResults === 0 })}
                             aria-live="polite"
-                            aria-label="Search Results"
+                            aria-label={t("Search Results")}
                         >
                             {index + 1}/{numResults}
                         </div>

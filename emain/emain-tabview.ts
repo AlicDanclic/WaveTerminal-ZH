@@ -9,6 +9,7 @@ import { createNewWaveWindow, getWaveWindowById } from "emain/emain-window";
 import path from "path";
 import { configureAuthKeyRequestInjection } from "./authkey";
 import { setWasActive } from "./emain-activity";
+import { configureDownloadHandling } from "./emain-download";
 import { getElectronAppBasePath, isDevVite, unamePlatform } from "./emain-platform";
 import {
     decreaseZoomLevel,
@@ -354,6 +355,7 @@ export async function getOrCreateWebViewForTab(waveWindowId: string, tabId: stri
         handleCtrlShiftFocus(tabView.webContents, false);
     });
     configureAuthKeyRequestInjection(tabView.webContents.session);
+    configureDownloadHandling(tabView.webContents.session);
     return [tabView, false];
 }
 

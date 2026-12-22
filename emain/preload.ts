@@ -24,6 +24,11 @@ contextBridge.exposeInMainWorld("api", {
     onContextMenuClick: (callback: (id: string | null) => void) =>
         ipcRenderer.on("contextmenu-click", (_event, id: string | null) => callback(id)),
     downloadFile: (filePath) => ipcRenderer.send("download", { filePath }),
+    downloadDirectory: (filePath) => ipcRenderer.send("download-dir", { filePath }),
+    cancelDownload: (downloadId) => ipcRenderer.send("cancel-download", downloadId),
+    onDownloadProgress: (callback) => {
+        ipcRenderer.on("download-progress", (_event, data) => callback(data));
+    },
     openExternal: (url) => {
         if (url && typeof url === "string") {
             ipcRenderer.send("open-external", url);

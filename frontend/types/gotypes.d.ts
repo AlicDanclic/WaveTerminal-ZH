@@ -152,6 +152,7 @@ declare global {
         shellprocconnname?: string;
         shellprocexitcode: number;
         tsunamiport?: number;
+        sessionid?: string;
     };
 
     // waveobj.BlockDef
@@ -258,6 +259,7 @@ declare global {
     // wshrpc.CommandBlockInputData
     type CommandBlockInputData = {
         blockid: string;
+        sessionid?: string;
         inputdata64?: string;
         signame?: string;
         termsize?: TermSize;
@@ -284,7 +286,22 @@ declare global {
     // wshrpc.CommandControllerAppendOutputData
     type CommandControllerAppendOutputData = {
         blockid: string;
+        sessionid?: string;
         data64: string;
+    };
+
+    // wshrpc.CommandControllerCloseSessionData
+    type CommandControllerCloseSessionData = {
+        blockid: string;
+        sessionid: string;
+    };
+
+    // wshrpc.CommandControllerCreateSessionData
+    type CommandControllerCreateSessionData = {
+        tabid: string;
+        blockid: string;
+        sessionid?: string;
+        rtopts?: RuntimeOpts;
     };
 
     // wshrpc.CommandControllerResyncData
@@ -292,6 +309,7 @@ declare global {
         forcerestart?: boolean;
         tabid: string;
         blockid: string;
+        sessionid?: string;
         rtopts?: RuntimeOpts;
     };
 
@@ -1152,6 +1170,7 @@ declare global {
         "graph:numpoints"?: number;
         "graph:metrics"?: string[];
         "sysinfo:type"?: string;
+        "sysinfo:mode"?: string;
         "tab:flagcolor"?: string;
         "tab:background"?: string;
         "bg:*"?: boolean;
@@ -1175,6 +1194,8 @@ declare global {
         "term:localshellpath"?: string;
         "term:localshellopts"?: string[];
         "term:scrollback"?: number;
+        "term:sessions"?: string[];
+        "term:activesession"?: string;
         "term:vdomblockid"?: string;
         "term:vdomtoolbarblockid"?: string;
         "term:transparency"?: number;
@@ -1709,6 +1730,7 @@ declare global {
     type TimeSeriesData = {
         ts: number;
         values: {[key: string]: number};
+        labels?: {[key: string]: string};
     };
 
     // uctypes.UIChat

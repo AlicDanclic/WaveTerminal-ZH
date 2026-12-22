@@ -25,6 +25,15 @@ import (
 var WaveVersion = "0.0.0"
 var BuildTime = "0"
 
+// GetFullVersion 返回 "版本号+构建戳"（例如 0.14.6-beta.5+b202612191234）。
+// 版本号保持不变，但不同构建可以区分开，用于远端 wsh 的升级判定。
+func GetFullVersion() string {
+	if BuildTime == "" || BuildTime == "0" {
+		return WaveVersion
+	}
+	return WaveVersion + "+b" + BuildTime
+}
+
 const (
 	WaveConfigHomeEnvVar           = "WAVETERM_CONFIG_HOME"
 	WaveDataHomeEnvVar             = "WAVETERM_DATA_HOME"

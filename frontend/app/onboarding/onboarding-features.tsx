@@ -8,6 +8,7 @@ import { ClientModel } from "@/app/store/client-model";
 import * as WOS from "@/app/store/wos";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
+import { t } from "@/i18n/i18n";
 import { isMacOS } from "@/util/platformutil";
 import { useEffect, useState } from "react";
 import { FakeChat } from "./fakechat";
@@ -43,7 +44,7 @@ export const WaveAIPage = ({ onNext, onSkip }: { onNext: () => void; onSkip: () 
                 <div>
                     <Logo />
                 </div>
-                <div className="text-[25px] font-normal text-foreground">Wave AI</div>
+                <div className="text-[25px] font-normal text-foreground">{t("Wave AI")}</div>
             </header>
             <div className="flex-1 flex flex-row gap-0 min-h-0">
                 <div className="flex-1 flex flex-col items-center justify-center gap-8 pr-6 unselectable">
@@ -140,7 +141,7 @@ export const MagnifyBlocksPage = ({
                 <div>
                     <Logo />
                 </div>
-                <div className="text-[25px] font-normal text-foreground">Magnify Blocks</div>
+                <div className="text-[25px] font-normal text-foreground">{t("Magnify Blocks")}</div>
             </header>
             <div className="flex-1 flex flex-row gap-0 min-h-0">
                 <div className="flex-1 flex flex-col items-center justify-center gap-8 pr-6 unselectable">
@@ -150,7 +151,7 @@ export const MagnifyBlocksPage = ({
                             Magnify any block to focus on what matters. Expand terminals, editors, and previews for a
                             better view.
                         </p>
-                        <p>Use the magnify feature to work with complex outputs and large files more efficiently.</p>
+                        <p>{t("Use the magnify feature to work with complex outputs and large files more efficiently.")}</p>
                         <div>
                             You can also magnify a block by clicking on the{" "}
                             <span className="inline-block align-middle [&_svg_path]:!fill-foreground">
@@ -210,14 +211,14 @@ export const FilesPage = ({ onFinish, onPrev }: { onFinish: () => void; onPrev?:
                 <div>
                     <Logo />
                 </div>
-                <div className="text-[25px] font-normal text-foreground">Viewing/Editing Files</div>
+                <div className="text-[25px] font-normal text-foreground">{t("Viewing/Editing Files")}</div>
             </header>
             <div className="flex-1 flex flex-row gap-0 min-h-0">
                 <div className="flex-1 flex flex-col items-center justify-center gap-8 pr-6 unselectable">
                     <div className="flex flex-col items-start gap-6 max-w-md">
                         <div className="flex flex-col items-start gap-4 text-secondary">
                             <p>
-                                Wave can preview markdown, images, and video files on both local <i>and remote</i>{" "}
+                                Wave can preview markdown, images, and video files on both local <i>{t("and remote")}</i>{" "}
                                 machines.
                             </p>
 

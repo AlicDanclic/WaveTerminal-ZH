@@ -13,6 +13,7 @@ import { modalsModel } from "@/app/store/modalmodel";
 import * as WOS from "@/app/store/wos";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
+import { t } from "@/i18n/i18n";
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import { useEffect, useRef, useState } from "react";
 import { debounce } from "throttle-debounce";
@@ -30,7 +31,7 @@ const UpgradeMinorWelcomePage = ({ onStarClick, onAlreadyStarred, onMaybeLater }
                 <div className="flex justify-center">
                     <Logo />
                 </div>
-                <div className="text-center text-[25px] font-normal text-foreground">Welcome to Wave v0.14!</div>
+                <div className="text-center text-[25px] font-normal text-foreground">{t("Welcome to Wave v0.14!")}</div>
             </header>
             <OverlayScrollbarsComponent
                 className="flex-1 overflow-y-auto min-h-0"
@@ -41,11 +42,11 @@ const UpgradeMinorWelcomePage = ({ onStarClick, onAlreadyStarred, onMaybeLater }
                         <div className="flex flex-row gap-4 items-center">
                             <div className="flex h-[52px] px-3 items-center rounded-lg bg-hover text-accent text-[24px]">
                                 <i className="fa fa-sparkles" />
-                                <span className="font-bold ml-2 font-mono">Wave AI</span>
+                                <span className="font-bold ml-2 font-mono">{t("Wave AI")}</span>
                             </div>
                             <div className="flex h-[52px] px-3 items-center rounded-lg bg-hover text-[18px]">
                                 <i className="fa-sharp fa-solid fa-shield text-sky-500" />
-                                <span className="font-bold ml-2 text-accent">Durable SSH Sessions</span>
+                                <span className="font-bold ml-2 text-accent">{t("Durable SSH Sessions")}</span>
                             </div>
                         </div>
                         <div className="text-secondary leading-relaxed max-w-[600px] text-left">
@@ -54,12 +55,12 @@ const UpgradeMinorWelcomePage = ({ onStarClick, onAlreadyStarred, onMaybeLater }
                                 analyze widgets, read and write files, and help you solve problems&nbsp;faster.
                             </p>
                             <p className="mb-4">
-                                <span className="font-semibold text-foreground">New in v0.13:</span> Wave AI now
+                                <span className="font-semibold text-foreground">{t("New in v0.13:")}</span> Wave AI now
                                 supports local models and bring-your-own-key! Use Ollama, LM Studio, vLLM, OpenRouter,
                                 or any OpenAI-compatible provider.
                             </p>
                             <p className="mb-4">
-                                <span className="font-semibold text-foreground">New in v0.14:</span> Durable SSH
+                                <span className="font-semibold text-foreground">{t("New in v0.14:")}</span> Durable SSH
                                 sessions survive network drops, laptop sleep, and restarts — all without tmux or screen.
                             </p>
                         </div>

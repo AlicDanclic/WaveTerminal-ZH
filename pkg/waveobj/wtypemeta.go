@@ -90,6 +90,7 @@ type MetaTSType struct {
 	GraphMetrics   []string `json:"graph:metrics,omitempty"`
 
 	SysinfoType string `json:"sysinfo:type,omitempty"`
+	SysinfoMode string `json:"sysinfo:mode,omitempty"` // "chart" | "bars"
 
 	// for tabs
 	TabFlagColor        string  `json:"tab:flagcolor,omitempty"`
@@ -120,6 +121,8 @@ type MetaTSType struct {
 	TermLocalShellPath      string   `json:"term:localshellpath,omitempty"` // matches settings
 	TermLocalShellOpts      []string `json:"term:localshellopts,omitempty"` // matches settings
 	TermScrollback          *int     `json:"term:scrollback,omitempty"`
+	TermSessions            []string `json:"term:sessions,omitempty"` // 块内多会话（"main" 必须包含）
+	TermActiveSession       string   `json:"term:activesession,omitempty"`
 	TermVDomSubBlockId      string   `json:"term:vdomblockid,omitempty"`
 	TermVDomToolbarBlockId  string   `json:"term:vdomtoolbarblockid,omitempty"`
 	TermTransparency        *float64 `json:"term:transparency,omitempty"` // default 0.5

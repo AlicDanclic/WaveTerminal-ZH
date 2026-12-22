@@ -53,6 +53,9 @@ type WshRpcInterface interface {
 	ControllerInputCommand(ctx context.Context, data CommandBlockInputData) error
 	ControllerDestroyCommand(ctx context.Context, blockId string) error
 	ControllerResyncCommand(ctx context.Context, data CommandControllerResyncData) error
+	ControllerCreateSessionCommand(ctx context.Context, data CommandControllerCreateSessionData) (string, error)
+	ControllerCloseSessionCommand(ctx context.Context, data CommandControllerCloseSessionData) error
+	ControllerDestroySessionCommand(ctx context.Context, data CommandControllerCloseSessionData) error
 	ControllerAppendOutputCommand(ctx context.Context, data CommandControllerAppendOutputData) error
 	ResolveIdsCommand(ctx context.Context, data CommandResolveIdsData) (CommandResolveIdsRtnData, error)
 	CreateBlockCommand(ctx context.Context, data CommandCreateBlockData) (waveobj.ORef, error)
@@ -298,6 +301,18 @@ type CommandCreateBlockData struct {
 	TargetAction  string               `json:"targetaction,omitempty"` // "replace", "splitright", "splitdown", "splitleft", "splitup"
 }
 
+type CommandControllerCreateSessionData struct {
+	TabId     string               `json:"tabid"`
+	BlockId   string               `json:"blockid"`
+	SessionId string               `json:"sessionid,omitempty"` // 不传则由后端生成
+	RtOpts    *waveobj.RuntimeOpts `json:"rtopts,omitempty"`
+}
+
+type CommandControllerCloseSessionData struct {
+	BlockId   string `json:"blockid"`
+	SessionId string `json:"sessionid"`
+}
+
 type CommandCreateSubBlockData struct {
 	ParentBlockId string            `json:"parentblockid"`
 	BlockDef      *waveobj.BlockDef `json:"blockdef"`
@@ -307,16 +322,19 @@ type CommandControllerResyncData struct {
 	ForceRestart bool                 `json:"forcerestart,omitempty"`
 	TabId        string               `json:"tabid"`
 	BlockId      string               `json:"blockid"`
+	SessionId    string               `json:"sessionid,omitempty"` // 块内多会话："" = 主会话
 	RtOpts       *waveobj.RuntimeOpts `json:"rtopts,omitempty"`
 }
 
 type CommandControllerAppendOutputData struct {
-	BlockId string `json:"blockid"`
-	Data64  string `json:"data64"`
+	BlockId   string `json:"blockid"`
+	SessionId string `json:"sessionid,omitempty"` // 块内多会话："" = 主会话
+	Data64    string `json:"data64"`
 }
 
 type CommandBlockInputData struct {
 	BlockId     string            `json:"blockid"`
+	SessionId   string            `json:"sessionid,omitempty"` // 块内多会话："" = 主会话
 	InputData64 string            `json:"inputdata64,omitempty"`
 	SigName     string            `json:"signame,omitempty"`
 	TermSize    *waveobj.TermSize `json:"termsize,omitempty"`
@@ -345,7 +363,6 @@ type CommandEventReadHistoryData struct {
 	Scope    string `json:"scope"`
 	MaxItems int    `json:"maxitems"`
 }
-
 
 type CpuDataRequest struct {
 	Id    string `json:"id"`
@@ -392,6 +409,7 @@ const (
 type TimeSeriesData struct {
 	Ts     int64              `json:"ts"`
 	Values map[string]float64 `json:"values"`
+	Labels map[string]string  `json:"labels,omitempty"` // 指标展示名（如磁盘挂载点），由采集端下发
 }
 
 type MetaSettingsType struct {

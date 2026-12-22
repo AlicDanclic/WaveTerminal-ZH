@@ -1,6 +1,7 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { t } from "@/i18n/i18n";
 import { cn } from "@/util/util";
 import { WaveAIModel } from "./waveai-model";
 
@@ -20,7 +21,7 @@ const NoModesConfiguredMessage = ({ className }: NoModesConfiguredMessageProps) 
                 <div className="max-w-md space-y-6">
                     <div className="space-y-4">
                         <i className="fa fa-sparkles text-accent text-5xl"></i>
-                        <h2 className="text-2xl font-semibold text-foreground">Wave AI</h2>
+                        <h2 className="text-2xl font-semibold text-foreground">{t("Wave AI")}</h2>
                         <p className="text-secondary leading-relaxed">
                             Wave AI works with your own API key. Configure a mode for OpenAI, Anthropic, Google Gemini,
                             OpenRouter, or a local model (Ollama, etc.) to get started.
@@ -30,7 +31,7 @@ const NoModesConfiguredMessage = ({ className }: NoModesConfiguredMessageProps) 
                         onClick={handleConfigure}
                         className="bg-accent/80 hover:bg-accent text-background px-4 py-2 rounded-lg font-medium cursor-pointer"
                     >
-                        Configure AI Modes
+                        {t("Configure AI Modes")}
                     </button>
                     <div className="text-xs text-secondary">
                         <a
@@ -39,7 +40,7 @@ const NoModesConfiguredMessage = ({ className }: NoModesConfiguredMessageProps) 
                             rel="noopener noreferrer"
                             className="!text-secondary hover:!text-accent/80 cursor-pointer"
                         >
-                            Wave AI modes documentation
+                            {t("Wave AI modes documentation")}
                         </a>
                     </div>
                 </div>

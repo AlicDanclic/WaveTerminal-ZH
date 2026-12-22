@@ -1,3 +1,4 @@
+import { t } from "@/i18n/i18n";
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -16,7 +17,7 @@ const UpgradeOnboardingModal_v0_14_6_Content = () => {
                     <i className="text-[24px] text-accent fa-solid fa-key"></i>
                 </div>
                 <div className="flex flex-col items-start gap-2 flex-1">
-                    <div className="text-foreground text-base font-semibold leading-[18px]">Wave AI</div>
+                    <div className="text-foreground text-base font-semibold leading-[18px]">{t("Wave AI")}</div>
                     <div className="text-secondary leading-5">
                         The Wave-hosted AI provider has been removed. Wave AI now uses only the models you configure
                         (your own API keys or local models).

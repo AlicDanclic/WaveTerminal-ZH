@@ -15,6 +15,7 @@ import {
 } from "@/app/suggestion/suggestion";
 import { MockBoundary } from "@/app/waveenv/mockboundary";
 import { useWaveEnv } from "@/app/waveenv/waveenv";
+import { t } from "@/i18n/i18n";
 import { openLink } from "@/store/global";
 import { adaptFromReactOrNativeKeyEvent, checkKeyPressed } from "@/util/keyutil";
 import { fireAndForget, useAtomValueSafe } from "@/util/util";
@@ -198,7 +199,7 @@ export class WebViewModel implements ViewModel {
             buttons.push({
                 elemtype: "iconbutton",
                 icon: "arrow-up-right-from-square",
-                title: "Open in External Browser",
+                title: t("Open in External Browser"),
                 click: () => {
                     console.log("open external", url);
                     if (url != null && url != "") {
@@ -623,7 +624,7 @@ export class WebViewModel implements ViewModel {
             };
         };
         zoomSubMenu.push({
-            label: "Reset",
+            label: t("Reset"),
             click: () => {
                 this.setZoomFactor(null);
             },
@@ -645,7 +646,7 @@ export class WebViewModel implements ViewModel {
         const curUserAgentType = globalStore.get(this.userAgentType) || "default";
         const userAgentSubMenu: ContextMenuItem[] = [
             {
-                label: "Default",
+                label: t("Default"),
                 type: "checkbox",
                 click: () => {
                     fireAndForget(() => {
@@ -658,7 +659,7 @@ export class WebViewModel implements ViewModel {
                 checked: curUserAgentType === "default" || curUserAgentType === "",
             },
             {
-                label: "Mobile: iPhone",
+                label: t("Mobile: iPhone"),
                 type: "checkbox",
                 click: () => {
                     fireAndForget(() => {
@@ -671,7 +672,7 @@ export class WebViewModel implements ViewModel {
                 checked: curUserAgentType === "mobile:iphone",
             },
             {
-                label: "Mobile: Android",
+                label: t("Mobile: Android"),
                 type: "checkbox",
                 click: () => {
                     fireAndForget(() => {
@@ -688,22 +689,22 @@ export class WebViewModel implements ViewModel {
         const isNavHidden = globalStore.get(this.hideNav);
         return [
             {
-                label: "Copy URL to Clipboard",
+                label: t("Copy URL to Clipboard"),
                 click: () => this.copyUrlToClipboard(),
             },
             {
-                label: "Set Block Homepage",
+                label: t("Set Block Homepage"),
                 click: () => fireAndForget(() => this.setHomepageUrl(this.getUrl(), "block")),
             },
             {
-                label: "Set Default Homepage",
+                label: t("Set Default Homepage"),
                 click: () => fireAndForget(() => this.setHomepageUrl(this.getUrl(), "global")),
             },
             {
                 type: "separator",
             },
             {
-                label: "User Agent Type",
+                label: t("User Agent Type"),
                 submenu: userAgentSubMenu,
             },
             {
@@ -720,7 +721,7 @@ export class WebViewModel implements ViewModel {
                     }),
             },
             {
-                label: "Set Zoom Factor",
+                label: t("Set Zoom Factor"),
                 submenu: zoomSubMenu,
             },
             {
@@ -739,11 +740,11 @@ export class WebViewModel implements ViewModel {
                 type: "separator",
             },
             {
-                label: "Clear History",
+                label: t("Clear History"),
                 click: () => this.clearHistory(),
             },
             {
-                label: "Clear Cookies and Storage (All Web Widgets)",
+                label: t("Clear Cookies and Storage (All Web Widgets)"),
                 click: () => fireAndForget(() => this.clearCookiesAndStorage()),
             },
         ];
@@ -783,7 +784,7 @@ const BookmarkTypeahead = memo(
             >
                 <SuggestionControlNoData>
                     <div className="text-center">
-                        <p className="text-lg font-bold text-gray-100">No Bookmarks Configured</p>
+                        <p className="text-lg font-bold text-gray-100">{t("No Bookmarks Configured")}</p>
                         <p className="text-sm text-gray-400 mt-1">
                             Edit your <code className="font-mono">bookmarks.json</code> file to configure bookmarks.
                         </p>
@@ -791,19 +792,19 @@ const BookmarkTypeahead = memo(
                             onClick={openBookmarksJson}
                             className="mt-3 px-4 py-2 text-sm font-medium text-black bg-accent hover:bg-accenthover rounded-lg cursor-pointer"
                         >
-                            Open bookmarks.json
+                            {t("Open bookmarks.json")}
                         </button>
                     </div>
                 </SuggestionControlNoData>
 
                 <SuggestionControlNoResults>
                     <div className="text-center">
-                        <p className="text-sm text-gray-400">No matching bookmarks</p>
+                        <p className="text-sm text-gray-400">{t("No matching bookmarks")}</p>
                         <button
                             onClick={openBookmarksJson}
                             className="mt-3 px-4 py-2 text-sm font-medium text-black bg-accent hover:bg-accenthover rounded-lg cursor-pointer"
                         >
-                            Edit bookmarks.json
+                            {t("Edit bookmarks.json")}
                         </button>
                     </div>
                 </SuggestionControlNoResults>
@@ -831,8 +832,8 @@ function WebViewPreviewFallback({ url }: { url?: string | null }) {
     return (
         <div className="flex h-full w-full items-center justify-center bg-panel">
             <div className="mx-6 flex max-w-[720px] flex-col gap-3 rounded-lg border border-dashed border-border bg-background px-6 py-5 shadow-sm">
-                <div className="text-xs font-mono text-muted">preview mock · electron webview unavailable</div>
-                <div className="text-sm text-foreground">web widget placeholder</div>
+                <div className="text-xs font-mono text-muted">{t("preview mock · electron webview unavailable")}</div>
+                <div className="text-sm text-foreground">{t("web widget placeholder")}</div>
                 <div className="rounded-md border border-border bg-panel px-3 py-2 font-mono text-xs text-foreground break-all">
                     {displayUrl}
                 </div>

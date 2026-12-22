@@ -1,6 +1,7 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { t } from "@/i18n/i18n";
 import * as electron from "electron";
 import { FastAverageColor } from "fast-average-color";
 import fs from "fs";
@@ -164,7 +165,7 @@ function saveImageFileWithNativeDialog(
     defaultFileName = addExtensionIfNeeded(defaultFileName, mimeType);
     electron.dialog
         .showSaveDialog(ww, {
-            title: "Save Image",
+            title: t("Save Image"),
             defaultPath: defaultFileName,
             filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "tiff", "heic"] }],
         })
@@ -215,7 +216,7 @@ export function initIpcHandlers() {
         }
         menu.append(
             new electron.MenuItem({
-                label: "Save Image",
+                label: t("Save Image"),
                 click: () => {
                     const resultP = getUrlInSession(event.sender.session, payload.src);
                     resultP
@@ -248,6 +249,18 @@ export function initIpcHandlers() {
         const baseName = encodeURIComponent(path.basename(payload.filePath));
         const streamingUrl =
             getWebServerEndpoint() + "/wave/stream-file/" + baseName + "?path=" + encodeURIComponent(payload.filePath);
+        event.sender.downloadURL(streamingUrl);
+    });
+
+    // 文件夹打包下载：后端边遍历边写 zip，前端只发一次请求（不落临时文件）
+    electron.ipcMain.on("download-dir", (event, payload) => {
+        const dirName = path.basename(payload.filePath.replace(/\\/g, "/").replace(/\/+$/, ""));
+        const streamingUrl =
+            getWebServerEndpoint() +
+            "/wave/stream-dir?path=" +
+            encodeURIComponent(payload.filePath) +
+            "&name=" +
+            encodeURIComponent(dirName);
         event.sender.downloadURL(streamingUrl);
     });
 
@@ -514,7 +527,7 @@ export function initIpcHandlers() {
             return false;
         }
         const result = await electron.dialog.showSaveDialog(ww, {
-            title: "Save Scrollback",
+            title: t("Save Scrollback"),
             defaultPath: fileName || "session.log",
             filters: [{ name: "Text Files", extensions: ["txt", "log"] }],
         });

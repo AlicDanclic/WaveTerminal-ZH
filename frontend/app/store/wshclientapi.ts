@@ -162,10 +162,28 @@ export class RpcApiType {
         return client.wshRpcCall("controllerappendoutput", data, opts);
     }
 
+    // command "controllerclosesession" [call]
+    ControllerCloseSessionCommand(client: WshClient, data: CommandControllerCloseSessionData, opts?: RpcOpts): Promise<void> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "controllerclosesession", data, opts);
+        return client.wshRpcCall("controllerclosesession", data, opts);
+    }
+
+    // command "controllercreatesession" [call]
+    ControllerCreateSessionCommand(client: WshClient, data: CommandControllerCreateSessionData, opts?: RpcOpts): Promise<string> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "controllercreatesession", data, opts);
+        return client.wshRpcCall("controllercreatesession", data, opts);
+    }
+
     // command "controllerdestroy" [call]
     ControllerDestroyCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<void> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "controllerdestroy", data, opts);
         return client.wshRpcCall("controllerdestroy", data, opts);
+    }
+
+    // command "controllerdestroysession" [call]
+    ControllerDestroySessionCommand(client: WshClient, data: CommandControllerCloseSessionData, opts?: RpcOpts): Promise<void> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "controllerdestroysession", data, opts);
+        return client.wshRpcCall("controllerdestroysession", data, opts);
     }
 
     // command "controllerinput" [call]

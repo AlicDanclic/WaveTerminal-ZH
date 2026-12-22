@@ -31,8 +31,8 @@ func (bs *BlockService) SendCommand_Meta() tsgenmeta.MethodMeta {
 	}
 }
 
-func (bs *BlockService) GetControllerStatus(ctx context.Context, blockId string) (*blockcontroller.BlockControllerRuntimeStatus, error) {
-	return blockcontroller.GetBlockControllerRuntimeStatus(blockId), nil
+func (bs *BlockService) GetControllerStatus(ctx context.Context, blockId string, sessionId string) (*blockcontroller.BlockControllerRuntimeStatus, error) {
+	return blockcontroller.GetBlockControllerSessionStatus(blockId, sessionId), nil
 }
 
 func (*BlockService) SaveTerminalState_Meta() tsgenmeta.MethodMeta {

@@ -65,10 +65,18 @@ type ShellController struct {
 	// for shell/cmd
 	ShellProc    *shellexec.ShellProc
 	ShellInputCh chan *BlockInputUnion
+
+	// 块内多会话（"main" 为主会话）
+	SessionId string
 }
 
 // Constructor that returns the Controller interface
 func MakeShellController(tabId string, blockId string, controllerType string, connName string) Controller {
+	return MakeShellControllerForSession(tabId, blockId, controllerType, connName, SessionId_Main)
+}
+
+// MakeShellControllerForSession 构造某个会话的控制器（主会话 sessionId = "main"）
+func MakeShellControllerForSession(tabId string, blockId string, controllerType string, connName string, sessionId string) Controller {
 	return &ShellController{
 		Lock:           &sync.Mutex{},
 		ControllerType: controllerType,
@@ -77,7 +85,18 @@ func MakeShellController(tabId string, blockId string, controllerType string, co
 		ConnName:       connName,
 		ProcStatus:     Status_Init,
 		RunLock:        &atomic.Bool{},
+		SessionId:      NormalizeSessionId(sessionId),
 	}
+}
+
+// termFile 返回本会话的终端输出文件名（主会话 = "term"，附加会话 = "term:<sid>"）
+func (sc *ShellController) termFile() string {
+	return TermFileNameForSession(sc.SessionId)
+}
+
+// cacheFile 返回本会话的回滚缓存文件名（只有主会话有缓存）
+func (sc *ShellController) cacheFile() string {
+	return TermCacheFileNameForSession(sc.SessionId)
 }
 
 // Implement Controller interface methods
@@ -126,6 +145,9 @@ func (sc *ShellController) getRuntimeStatus_nolock() BlockControllerRuntimeStatu
 	rtn.ShellProcStatus = sc.ProcStatus
 	rtn.ShellProcConnName = sc.ConnName
 	rtn.ShellProcExitCode = sc.ProcExitCode
+	if NormalizeSessionId(sc.SessionId) != SessionId_Main {
+		rtn.SessionId = sc.SessionId
+	}
 	return rtn
 }
 
@@ -199,7 +221,7 @@ func (sc *ShellController) UpdateControllerAndSendUpdate(updateFn func() bool) {
 func (sc *ShellController) resetTerminalState(logCtx context.Context) {
 	ctx, cancelFn := context.WithTimeout(context.Background(), DefaultTimeout)
 	defer cancelFn()
-	wfile, statErr := filestore.WFS.Stat(ctx, sc.BlockId, wavebase.BlockFile_Term)
+	wfile, statErr := filestore.WFS.Stat(ctx, sc.BlockId, sc.termFile())
 	if statErr == fs.ErrNotExist {
 		return
 	}
@@ -213,7 +235,7 @@ func (sc *ShellController) resetTerminalState(logCtx context.Context) {
 	blocklogger.Debugf(logCtx, "[conndebug] resetTerminalState: resetting terminal state\n")
 	resetSeq := shellutil.GetTerminalResetSeq()
 	resetSeq += "\r\n"
-	err := HandleAppendBlockFile(sc.BlockId, wavebase.BlockFile_Term, []byte(resetSeq))
+	err := HandleAppendBlockFile(sc.BlockId, sc.termFile(), []byte(resetSeq))
 	if err != nil {
 		log.Printf("error appending to blockfile (terminal reset): %v\n", err)
 	}
@@ -224,7 +246,7 @@ func (sc *ShellController) writeMutedMessageToTerminal(msg string) {
 		return
 	}
 	fullMsg := "\x1b[90m" + msg + "\x1b[0m\r\n"
-	err := HandleAppendBlockFile(sc.BlockId, wavebase.BlockFile_Term, []byte(fullMsg))
+	err := HandleAppendBlockFile(sc.BlockId, sc.termFile(), []byte(fullMsg))
 	if err != nil {
 		log.Printf("error writing muted message to terminal (blockid=%s): %v", sc.BlockId, err)
 	}
@@ -279,7 +301,7 @@ func (sc *ShellController) run(logCtx context.Context, bdata *waveobj.Block, blo
 	runOnStart := getBoolFromMeta(blockMeta, waveobj.MetaKey_CmdRunOnStart, true)
 	if ((runOnStart || runOnce) && curStatus.ShellProcStatus == Status_Init) || force {
 		if getBoolFromMeta(blockMeta, waveobj.MetaKey_CmdClearOnStart, false) {
-			err := HandleTruncateBlockFile(sc.BlockId)
+			err := HandleTruncateBlockFile(sc.BlockId, sc.SessionId)
 			if err != nil {
 				log.Printf("error truncating term blockfile: %v\n", err)
 			}
@@ -378,7 +400,7 @@ func (bc *ShellController) setupAndStartShellProcess(logCtx context.Context, rc 
 	// create a circular blockfile for the output
 	ctx, cancelFn := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancelFn()
-	fsErr := filestore.WFS.MakeFile(ctx, bc.BlockId, wavebase.BlockFile_Term, nil, wshrpc.FileOpts{MaxSize: DefaultTermMaxFileSize, Circular: true})
+	fsErr := filestore.WFS.MakeFile(ctx, bc.BlockId, bc.termFile(), nil, wshrpc.FileOpts{MaxSize: DefaultTermMaxFileSize, Circular: true})
 	if fsErr != nil && fsErr != fs.ErrExist {
 		return nil, fmt.Errorf("error creating blockfile: %w", fsErr)
 	}
@@ -543,7 +565,7 @@ func (bc *ShellController) manageRunningShellProcess(shellProc *shellexec.ShellP
 			blockData := bc.getBlockData_noErr()
 			if blockData != nil && blockData.Meta.GetString(waveobj.MetaKey_Controller, "") == BlockController_Cmd {
 				termMsg := fmt.Sprintf("\r\nprocess finished with exit code = %d\r\n\r\n", exitCode)
-				HandleAppendBlockFile(bc.BlockId, wavebase.BlockFile_Term, []byte(termMsg))
+				HandleAppendBlockFile(bc.BlockId, bc.termFile(), []byte(termMsg))
 			}
 			// to stop the inputCh loop
 			time.Sleep(100 * time.Millisecond)
@@ -553,7 +575,7 @@ func (bc *ShellController) manageRunningShellProcess(shellProc *shellexec.ShellP
 		for {
 			nr, err := shellProc.Cmd.Read(buf)
 			if nr > 0 {
-				err := HandleAppendBlockFile(bc.BlockId, wavebase.BlockFile_Term, buf[:nr])
+				err := HandleAppendBlockFile(bc.BlockId, bc.termFile(), buf[:nr])
 				if err != nil {
 					log.Printf("error appending to blockfile: %v\n", err)
 				}

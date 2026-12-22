@@ -3,6 +3,7 @@
 
 import { Button } from "@/app/element/button";
 import { Input } from "@/app/element/input";
+import { t } from "@/i18n/i18n";
 import React, { memo, useState } from "react";
 
 export enum EntryManagerType {
@@ -51,10 +52,10 @@ export const EntryManagerOverlay = memo(
                 </div>
                 <div className="entry-manager-buttons">
                     <Button className="py-[4px]" onClick={() => onSave(value)}>
-                        Save
+                        {t("Save")}
                     </Button>
                     <Button className="py-[4px] red outlined" onClick={onCancel}>
-                        Cancel
+                        {t("Cancel")}
                     </Button>
                 </div>
             </div>

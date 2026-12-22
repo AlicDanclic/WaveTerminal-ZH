@@ -6,6 +6,7 @@ package blockcontroller
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
@@ -63,6 +64,7 @@ type BlockControllerRuntimeStatus struct {
 	ShellProcConnName string `json:"shellprocconnname,omitempty"`
 	ShellProcExitCode int    `json:"shellprocexitcode"`
 	TsunamiPort       int    `json:"tsunamiport,omitempty"`
+	SessionId         string `json:"sessionid,omitempty"` // "main" 为主会话，其余为块内附加会话
 }
 
 // Controller interface that all block controllers must implement
@@ -72,6 +74,51 @@ type Controller interface {
 	GetRuntimeStatus() *BlockControllerRuntimeStatus // does not return nil
 	GetConnName() string
 	SendInput(input *BlockInputUnion) error
+}
+
+// 块内多会话支持
+// ---------------------------------------------------------------------------
+// 传统上 1 个块 = 1 个控制器 = 1 个 shell。为了支持「一个终端块内开多个终端」，
+// 引入会话层：
+//   - 主会话 sessionId = "main"，注册表键仍为 blockId（完全向后兼容）
+//   - 附加会话注册表键为 blockId + "|" + sessionId
+//   - 每个会话有独立的 terminal 输出文件 term（主）/ term:<sid>（附加）
+const (
+	SessionId_Main = "main"
+)
+
+func NormalizeSessionId(sessionId string) string {
+	if sessionId == "" {
+		return SessionId_Main
+	}
+	return sessionId
+}
+
+// ControllerSessionKey 返回注册表键；主会话保持 key == blockId
+func ControllerSessionKey(blockId string, sessionId string) string {
+	sid := NormalizeSessionId(sessionId)
+	if sid == SessionId_Main {
+		return blockId
+	}
+	return blockId + "|" + sid
+}
+
+// TermFileNameForSession 返回会话对应的终端输出文件名
+func TermFileNameForSession(sessionId string) string {
+	sid := NormalizeSessionId(sessionId)
+	if sid == SessionId_Main {
+		return wavebase.BlockFile_Term
+	}
+	return wavebase.BlockFile_Term + ":" + sid
+}
+
+// TermCacheFileNameForSession 返回会话回滚缓存文件名（仅主会话保存缓存）
+func TermCacheFileNameForSession(sessionId string) string {
+	sid := NormalizeSessionId(sessionId)
+	if sid == SessionId_Main {
+		return wavebase.BlockFile_Cache
+	}
+	return ""
 }
 
 // Registry for all controllers
@@ -89,32 +136,60 @@ func getBlockResyncMutex(blockId string) *sync.Mutex {
 
 // Registry operations
 func getController(blockId string) Controller {
+	return getControllerBySession(blockId, SessionId_Main)
+}
+
+func getControllerBySession(blockId string, sessionId string) Controller {
 	registryLock.RLock()
 	defer registryLock.RUnlock()
-	return controllerRegistry[blockId]
+	return controllerRegistry[ControllerSessionKey(blockId, sessionId)]
+}
+
+// listControllersForBlock 列出某个块的全部会话（含主会话）
+func listControllersForBlock(blockId string) map[string]Controller {
+	registryLock.RLock()
+	defer registryLock.RUnlock()
+	result := make(map[string]Controller)
+	for k, v := range controllerRegistry {
+		if k == blockId || strings.HasPrefix(k, blockId+"|") {
+			result[k] = v
+		}
+	}
+	return result
 }
 
 func registerController(blockId string, controller Controller) {
+	registerControllerForSession(blockId, SessionId_Main, controller)
+}
+
+func registerControllerForSession(blockId string, sessionId string, controller Controller) {
 	var existingController Controller
+	key := ControllerSessionKey(blockId, sessionId)
 
 	registryLock.Lock()
-	existing, exists := controllerRegistry[blockId]
+	existing, exists := controllerRegistry[key]
 	if exists {
 		existingController = existing
 	}
-	controllerRegistry[blockId] = controller
+	controllerRegistry[key] = controller
 	registryLock.Unlock()
 
 	if existingController != nil {
 		existingController.Stop(false, Status_Done, true)
-		wstore.DeleteRTInfo(waveobj.MakeORef(waveobj.OType_Block, blockId))
+		if NormalizeSessionId(sessionId) == SessionId_Main {
+			wstore.DeleteRTInfo(waveobj.MakeORef(waveobj.OType_Block, blockId))
+		}
 	}
 }
 
 func deleteController(blockId string) {
+	deleteControllerForSession(blockId, SessionId_Main)
+}
+
+func deleteControllerForSession(blockId string, sessionId string) {
 	registryLock.Lock()
 	defer registryLock.Unlock()
-	delete(controllerRegistry, blockId)
+	delete(controllerRegistry, ControllerSessionKey(blockId, sessionId))
 }
 
 func getAllControllers() map[string]Controller {
@@ -148,12 +223,13 @@ func handleBlockCloseEvent(event *wps.WaveEvent) {
 
 // Public API Functions
 
-func ResyncController(ctx context.Context, tabId string, blockId string, rtOpts *waveobj.RuntimeOpts, force bool) error {
+func ResyncController(ctx context.Context, tabId string, blockId string, sessionId string, rtOpts *waveobj.RuntimeOpts, force bool) error {
+	sid := NormalizeSessionId(sessionId)
 	if tabId == "" || blockId == "" {
 		return fmt.Errorf("invalid tabId or blockId passed to ResyncController")
 	}
 
-	mu := getBlockResyncMutex(blockId)
+	mu := getBlockResyncMutex(ControllerSessionKey(blockId, sid))
 	mu.Lock()
 	defer mu.Unlock()
 
@@ -165,15 +241,15 @@ func ResyncController(ctx context.Context, tabId string, blockId string, rtOpts 
 	controllerName := blockData.Meta.GetString(waveobj.MetaKey_Controller, "")
 	connName := blockData.Meta.GetString(waveobj.MetaKey_Connection, "")
 
-	// Get existing controller
-	existing := getController(blockId)
+	// Get existing controller（按会话）
+	existing := getControllerBySession(blockId, sid)
 
 	// Check for connection change FIRST - always destroy on conn change
 	if existing != nil {
 		existingConnName := existing.GetConnName()
 		if existingConnName != connName {
 			log.Printf("stopping blockcontroller %s due to conn change (from %q to %q)\n", blockId, existingConnName, connName)
-			DestroyBlockController(blockId)
+			destroyControllerForSession(blockId, sid)
 			time.Sleep(100 * time.Millisecond)
 			existing = nil
 		}
@@ -182,13 +258,13 @@ func ResyncController(ctx context.Context, tabId string, blockId string, rtOpts 
 	// If no controller needed, stop existing if present
 	if controllerName == "" {
 		if existing != nil {
-			DestroyBlockController(blockId)
+			destroyControllerForSession(blockId, sid)
 		}
 		return nil
 	}
 
 	// Determine if we should use DurableShellController vs ShellController
-	shouldUseDurableShellController := controllerName == BlockController_Shell && jobcontroller.IsBlockIdTermDurable(blockId)
+	shouldUseDurableShellController := sid == SessionId_Main && controllerName == BlockController_Shell && jobcontroller.IsBlockIdTermDurable(blockId)
 
 	// Check if we need to morph controller type
 	if existing != nil {
@@ -213,7 +289,7 @@ func ResyncController(ctx context.Context, tabId string, blockId string, rtOpts 
 
 		if needsReplace {
 			log.Printf("stopping blockcontroller %s due to controller type change\n", blockId)
-			DestroyBlockController(blockId)
+			destroyControllerForSession(blockId, sid)
 			time.Sleep(100 * time.Millisecond)
 			existing = nil
 		}
@@ -221,7 +297,7 @@ func ResyncController(ctx context.Context, tabId string, blockId string, rtOpts 
 
 	// Force restart if requested
 	if force && existing != nil {
-		DestroyBlockController(blockId)
+		destroyControllerForSession(blockId, sid)
 		time.Sleep(100 * time.Millisecond)
 		existing = nil
 	}
@@ -231,7 +307,7 @@ func ResyncController(ctx context.Context, tabId string, blockId string, rtOpts 
 		status := existing.GetRuntimeStatus()
 		if status.ShellProcStatus == Status_Done {
 			log.Printf("destroying blockcontroller %s with done status before restart\n", blockId)
-			DestroyBlockController(blockId)
+			destroyControllerForSession(blockId, sid)
 			time.Sleep(100 * time.Millisecond)
 			existing = nil
 		}
@@ -241,6 +317,15 @@ func ResyncController(ctx context.Context, tabId string, blockId string, rtOpts 
 	var controller Controller
 	if existing != nil {
 		controller = existing
+	} else if sid != SessionId_Main {
+		// 附加会话：只支持 shell/cmd
+		switch controllerName {
+		case BlockController_Shell, BlockController_Cmd:
+			controller = MakeShellControllerForSession(tabId, blockId, controllerName, connName, sid)
+			registerControllerForSession(blockId, sid, controller)
+		default:
+			return fmt.Errorf("multi-session is not supported for controller type %q", controllerName)
+		}
 	} else {
 		// Create new controller based on type
 		switch controllerName {
@@ -285,21 +370,54 @@ func ResyncController(ctx context.Context, tabId string, blockId string, rtOpts 
 }
 
 func GetBlockControllerRuntimeStatus(blockId string) *BlockControllerRuntimeStatus {
-	controller := getController(blockId)
+	return GetBlockControllerSessionStatus(blockId, SessionId_Main)
+}
+
+func GetBlockControllerSessionStatus(blockId string, sessionId string) *BlockControllerRuntimeStatus {
+	controller := getControllerBySession(blockId, sessionId)
 	if controller == nil {
 		return nil
 	}
 	return controller.GetRuntimeStatus()
 }
 
+// DestroyBlockController 销毁该块的全部会话（主会话 + 附加会话）
 func DestroyBlockController(blockId string) {
-	controller := getController(blockId)
+	controllers := listControllersForBlock(blockId)
+	if len(controllers) == 0 {
+		return
+	}
+	if mainController, ok := controllers[blockId]; ok {
+		mainController.Stop(true, Status_Done, true)
+		wstore.DeleteRTInfo(waveobj.MakeORef(waveobj.OType_Block, blockId))
+		deleteController(blockId)
+	}
+	for key, controller := range controllers {
+		if key == blockId {
+			continue
+		}
+		controller.Stop(true, Status_Done, true)
+		registryLock.Lock()
+		delete(controllerRegistry, key)
+		registryLock.Unlock()
+	}
+}
+
+// destroyControllerForSession 销毁单个会话（主会话会连带清理其附加会话）
+func destroyControllerForSession(blockId string, sessionId string) {
+	sid := NormalizeSessionId(sessionId)
+	if sid == SessionId_Main {
+		DestroyBlockController(blockId)
+		return
+	}
+	controller := getControllerBySession(blockId, sid)
 	if controller == nil {
+		// 仍要确保注册表干净
+		deleteControllerForSession(blockId, sid)
 		return
 	}
 	controller.Stop(true, Status_Done, true)
-	wstore.DeleteRTInfo(waveobj.MakeORef(waveobj.OType_Block, blockId))
-	deleteController(blockId)
+	deleteControllerForSession(blockId, sid)
 }
 
 func sendConnMonitorInputNotification(controller Controller) {
@@ -322,12 +440,79 @@ func sendConnMonitorInputNotification(controller Controller) {
 }
 
 func SendInput(blockId string, inputUnion *BlockInputUnion) error {
-	controller := getController(blockId)
+	return SendInputToSession(blockId, SessionId_Main, inputUnion)
+}
+
+func SendInputToSession(blockId string, sessionId string, inputUnion *BlockInputUnion) error {
+	controller := getControllerBySession(blockId, sessionId)
 	if controller == nil {
-		return fmt.Errorf("no controller found for block %s", blockId)
+		sid := NormalizeSessionId(sessionId)
+		if sid == SessionId_Main {
+			return fmt.Errorf("no controller found for block %s", blockId)
+		}
+		return fmt.Errorf("no controller found for block %s session %s", blockId, sid)
 	}
 	sendConnMonitorInputNotification(controller)
 	return controller.SendInput(inputUnion)
+}
+
+// DestroySessionController 只销毁某个会话的控制器（保留其回滚文件，用于重启）
+func DestroySessionController(blockId string, sessionId string) {
+	destroyControllerForSession(blockId, sessionId)
+}
+
+// CreateSession 为块创建并启动一个附加会话（块内多终端）
+func CreateSession(ctx context.Context, tabId string, blockId string, sessionId string, rtOpts *waveobj.RuntimeOpts) (string, error) {
+	sid := NormalizeSessionId(sessionId)
+	if sid == SessionId_Main {
+		return "", fmt.Errorf("cannot create the main session")
+	}
+	if getControllerBySession(blockId, sid) != nil {
+		return "", fmt.Errorf("session %q already exists for block %s", sid, blockId)
+	}
+	blockData, err := wstore.DBMustGet[*waveobj.Block](ctx, blockId)
+	if err != nil {
+		return "", fmt.Errorf("error getting block: %w", err)
+	}
+	controllerName := blockData.Meta.GetString(waveobj.MetaKey_Controller, "")
+	if controllerName != BlockController_Shell && controllerName != BlockController_Cmd {
+		return "", fmt.Errorf("multi-session is only supported for shell/cmd blocks (got %q)", controllerName)
+	}
+	if jobcontroller.IsBlockIdTermDurable(blockId) {
+		return "", fmt.Errorf("durable terminal blocks do not support multiple sessions")
+	}
+	connName := blockData.Meta.GetString(waveobj.MetaKey_Connection, "")
+	controller := MakeShellControllerForSession(tabId, blockId, controllerName, connName, sid)
+	registerControllerForSession(blockId, sid, controller)
+	if !conncontroller.IsLocalConnName(connName) {
+		if err := CheckConnStatus(blockId); err != nil {
+			destroyControllerForSession(blockId, sid)
+			return "", fmt.Errorf("cannot start session: %w", err)
+		}
+	}
+	if err := controller.Start(ctx, blockData.Meta, rtOpts, false); err != nil {
+		destroyControllerForSession(blockId, sid)
+		return "", fmt.Errorf("error starting session: %w", err)
+	}
+	log.Printf("created block session blockid=%s sessionid=%s\n", blockId, sid)
+	return sid, nil
+}
+
+// CloseSession 关闭并清理一个附加会话（连同其输出文件）
+func CloseSession(ctx context.Context, blockId string, sessionId string) error {
+	sid := NormalizeSessionId(sessionId)
+	if sid == SessionId_Main {
+		return fmt.Errorf("cannot close the main session")
+	}
+	destroyControllerForSession(blockId, sid)
+	ctx, cancelFn := context.WithTimeout(context.Background(), DefaultTimeout)
+	defer cancelFn()
+	fileName := TermFileNameForSession(sid)
+	if err := filestore.WFS.DeleteFile(ctx, blockId, fileName); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		log.Printf("error deleting session term file (blockid=%s sessionid=%s): %v\n", blockId, sid, err)
+	}
+	log.Printf("closed block session blockid=%s sessionid=%s\n", blockId, sid)
+	return nil
 }
 
 // only call this on shutdown
@@ -388,29 +573,33 @@ func HandleAppendBlockFile(blockId string, blockFile string, data []byte) error 
 	return nil
 }
 
-func HandleTruncateBlockFile(blockId string) error {
+func HandleTruncateBlockFile(blockId string, sessionId string) error {
+	fileName := TermFileNameForSession(sessionId)
 	ctx, cancelFn := context.WithTimeout(context.Background(), DefaultTimeout)
 	defer cancelFn()
-	err := filestore.WFS.WriteFile(ctx, blockId, wavebase.BlockFile_Term, nil)
+	err := filestore.WFS.WriteFile(ctx, blockId, fileName, nil)
 	if err == fs.ErrNotExist {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("error truncating blockfile: %w", err)
 	}
-	err = filestore.WFS.DeleteFile(ctx, blockId, wavebase.BlockFile_Cache)
-	if err == fs.ErrNotExist {
-		err = nil
-	}
-	if err != nil {
-		log.Printf("error deleting cache file (continuing): %v\n", err)
+	cacheFile := TermCacheFileNameForSession(sessionId)
+	if cacheFile != "" {
+		err = filestore.WFS.DeleteFile(ctx, blockId, cacheFile)
+		if err == fs.ErrNotExist {
+			err = nil
+		}
+		if err != nil {
+			log.Printf("error deleting cache file (continuing): %v\n", err)
+		}
 	}
 	wps.Broker.Publish(wps.WaveEvent{
 		Event:  wps.Event_BlockFile,
 		Scopes: []string{waveobj.MakeORef(waveobj.OType_Block, blockId).String()},
 		Data: &wps.WSFileEventData{
 			ZoneId:   blockId,
-			FileName: wavebase.BlockFile_Term,
+			FileName: fileName,
 			FileOp:   wps.FileOp_Truncate,
 		},
 	})

@@ -30,12 +30,14 @@ import "overlayscrollbars/overlayscrollbars.css";
 import { useEffect, useRef } from "react";
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
+import { DownloadProgressOverlay } from "@/app/element/transfer-overlay";
 import { AppBackground } from "./app-bg";
 import { CenteredDiv } from "./element/quickelems";
 
 import "./app.scss";
 
 // tailwindsetup.css should come *after* app.scss (don't remove the newline above otherwise prettier will reorder these imports)
+import { t } from "@/i18n/i18n";
 import "../tailwindsetup.css";
 
 const dlog = debug("wave:app");
@@ -112,18 +114,18 @@ async function handleContextMenu(e: React.MouseEvent<HTMLDivElement>) {
     }
     const menu: ContextMenuItem[] = [];
     if (canCut) {
-        menu.push({ label: "Cut", role: "cut" });
+        menu.push({ label: t("Cut"), role: "cut" });
     }
     if (canCopy) {
-        menu.push({ label: "Copy", role: "copy" });
+        menu.push({ label: t("Copy"), role: "copy" });
     }
     if (canPaste) {
-        menu.push({ label: "Paste", role: "paste" });
+        menu.push({ label: t("Paste"), role: "paste" });
     }
     if (clipboardURL) {
         menu.push({ type: "separator" });
         menu.push({
-            label: "Open Clipboard URL (" + clipboardURL.hostname + ")",
+            label: t("Open Clipboard URL (") + clipboardURL.hostname + ")",
             click: () => {
                 createBlock({
                     meta: {
@@ -364,7 +366,7 @@ const AppInner = () => {
         return (
             <div className="flex flex-col w-full h-full">
                 <AppBackground />
-                <CenteredDiv>invalid configuration, client or window was not loaded</CenteredDiv>
+                <CenteredDiv>{t("invalid configuration, client or window was not loaded")}</CenteredDiv>
             </div>
         );
     }
@@ -383,6 +385,7 @@ const AppInner = () => {
             <AppFocusHandler />
             <AppSettingsUpdater />
             <BadgeAutoClearing />
+            <DownloadProgressOverlay />
             <DndProvider backend={HTML5Backend}>
                 <Workspace />
             </DndProvider>
