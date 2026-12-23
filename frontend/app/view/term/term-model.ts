@@ -1233,39 +1233,6 @@ export class TermViewModel implements ViewModel {
                 });
             },
         });
-        // 回滚行数（滚动历史长度）预设，写入块 meta term:scrollback
-        const scrollbackMeta = blockData?.meta?.["term:scrollback"] as number | null | undefined;
-        const defaultScrollback = globalStore.get(getSettingsKeyAtom("term:scrollback")) ?? 10000;
-        const scrollbackPresets = [1000, 2000, 5000, 10000, 20000, 50000];
-        const scrollbackSubmenu: ContextMenuItem[] = [
-            {
-                label: t("Default ({value})", { value: String(defaultScrollback) }),
-                type: "checkbox",
-                checked: scrollbackMeta == null,
-                click: () => {
-                    RpcApi.SetMetaCommand(TabRpcClient, {
-                        oref: WOS.makeORef("block", this.blockId),
-                        meta: { "term:scrollback": null },
-                    });
-                },
-            },
-            ...scrollbackPresets.map((value) => ({
-                label: `${value}`,
-                type: "checkbox" as const,
-                checked: scrollbackMeta === value,
-                click: () => {
-                    RpcApi.SetMetaCommand(TabRpcClient, {
-                        oref: WOS.makeORef("block", this.blockId),
-                        meta: { "term:scrollback": value },
-                    });
-                },
-            })),
-        ];
-        fullMenu.push({
-            label: t("Scrollback Lines"),
-            submenu: scrollbackSubmenu,
-        });
-
         const overrideCursor = blockData?.meta?.["term:cursor"] as string | null | undefined;
         const overrideCursorBlink = blockData?.meta?.["term:cursorblink"] as boolean | null | undefined;
         const isCursorDefault = overrideCursor == null && overrideCursorBlink == null;

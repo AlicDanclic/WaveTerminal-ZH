@@ -7,6 +7,7 @@ import type { TabModel } from "@/app/store/tab-model";
 import { makeORef } from "@/app/store/wos";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { SecretsContent } from "@/app/view/waveconfig/secretscontent";
+import { SettingsVisualContent } from "@/app/view/waveconfig/settings-visual";
 import { WaveConfigView } from "@/app/view/waveconfig/waveconfig";
 import type { WaveConfigEnv } from "@/app/view/waveconfig/waveconfigenv";
 import { t } from "@/i18n/i18n";
@@ -64,6 +65,7 @@ function makeConfigFiles(isWindows: boolean): ConfigFile[] {
             language: "json",
             docsUrl: "https://docs.waveterm.dev/config",
             hasJsonView: true,
+            visualComponent: SettingsVisualContent,
         },
         {
             name: "Connections",
@@ -161,6 +163,8 @@ export class WaveConfigViewModel implements ViewModel {
     newSecretValueAtom: PrimitiveAtom<string>;
     storageBackendErrorAtom: PrimitiveAtom<string | null>;
     secretValueRef: HTMLTextAreaElement | null = null;
+    // 可视化设置页的防抖自动保存定时器（由 model 统一持有，切文件前可 flush）
+    autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
     constructor({ blockId, nodeModel, tabModel, waveEnv }: ViewModelInitType) {
         this.blockId = blockId;
@@ -282,7 +286,28 @@ export class WaveConfigViewModel implements ViewModel {
         globalStore.set(this.hasEditedAtom, true);
     }
 
+    // 可视化设置页用：改动后延迟落盘（避免每次拖滑块/敲字都写文件）
+    scheduleSaveFile(delayMs: number = 450) {
+        if (this.autoSaveTimer != null) {
+            clearTimeout(this.autoSaveTimer);
+        }
+        this.autoSaveTimer = setTimeout(() => {
+            this.autoSaveTimer = null;
+            void this.saveFile();
+        }, delayMs);
+    }
+
+    // 立刻把防抖中的保存落盘（切文件 / 切 Raw JSON / 卸载时调用，避免丢最后一次改动）
+    async flushScheduledSave(): Promise<void> {
+        if (this.autoSaveTimer != null) {
+            clearTimeout(this.autoSaveTimer);
+            this.autoSaveTimer = null;
+            await this.saveFile();
+        }
+    }
+
     async loadFile(file: ConfigFile) {
+        await this.flushScheduledSave();
         globalStore.set(this.isLoadingAtom, true);
         globalStore.set(this.errorMessageAtom, null);
         globalStore.set(this.hasEditedAtom, false);
@@ -384,9 +409,14 @@ export class WaveConfigViewModel implements ViewModel {
                     info: { path: fullPath },
                     data64: stringToBase64(formatted),
                 });
-                globalStore.set(this.fileContentAtom, formatted);
-                globalStore.set(this.originalContentAtom, formatted);
-                globalStore.set(this.hasEditedAtom, false);
+                if (globalStore.get(this.fileContentAtom) === fileContent) {
+                    globalStore.set(this.fileContentAtom, formatted);
+                    globalStore.set(this.originalContentAtom, formatted);
+                    globalStore.set(this.hasEditedAtom, false);
+                } else {
+                    // 写入期间用户又改了：保留新改动（下一次防抖保存会再写），只更新已保存基线
+                    globalStore.set(this.originalContentAtom, formatted);
+                }
             } catch (err) {
                 globalStore.set(
                     this.errorMessageAtom,

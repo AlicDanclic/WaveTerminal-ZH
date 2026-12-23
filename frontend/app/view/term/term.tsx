@@ -328,8 +328,7 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
         const termTransparency = globalStore.get(model.termTransparencyAtom);
         const termMacOptionIsMetaAtom = getOverrideConfigAtom(blockId, "term:macoptionismeta");
         const [termTheme, _] = computeTheme(fullConfig, termThemeName, termTransparency);
-        // 默认回滚 10000 行（原 2000 行滚动范围偏小）；可用 term:scrollback 设置/块 meta 覆盖
-        let termScrollback = 10000;
+        let termScrollback = 2000;
         if (termSettings?.["term:scrollback"]) {
             termScrollback = Math.floor(termSettings["term:scrollback"]);
         }
@@ -339,8 +338,8 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
         if (termScrollback < 0) {
             termScrollback = 0;
         }
-        if (termScrollback > 100000) {
-            termScrollback = 100000;
+        if (termScrollback > 50000) {
+            termScrollback = 50000;
         }
         const termAllowBPM = globalStore.get(model.termBPMAtom) ?? true;
         const termMacOptionIsMeta = globalStore.get(termMacOptionIsMetaAtom) ?? false;
@@ -365,9 +364,6 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
                 macOptionIsMeta: termMacOptionIsMeta,
                 cursorStyle: termCursorStyle,
                 cursorBlink: termCursorBlink,
-                // 滚轮手感：普通滚动 1 行/格，按住 Shift 一次 10 行，便于长输出里快速回溯
-                scrollSensitivity: 1,
-                fastScrollSensitivity: 10,
                 overviewRuler: { width: 6 },
             },
             {

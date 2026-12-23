@@ -26,10 +26,12 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
     const deprecatedConfigFiles = model.getDeprecatedConfigFiles();
     const configErrorFiles = useAtomValue(model.configErrorFilesAtom);
 
-    const handleFileSelect = (file: ConfigFile) => {
+    const handleFileSelect = async (file: ConfigFile) => {
         if (selectedFile?.path === file.path) return;
+        // 可视化设置是自动保存（防抖）：切文件前先把最后一次改动落盘，避免弹「未保存」并丢改动
+        await model.flushScheduledSave();
         if (!model.confirmDiscardChanges()) return;
-        model.loadFile(file);
+        await model.loadFile(file);
         setIsMenuOpen(false);
     };
 

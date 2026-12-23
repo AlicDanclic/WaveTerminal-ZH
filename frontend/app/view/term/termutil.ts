@@ -408,3 +408,45 @@ export function isLikelyOnSameHost(lastCommand: string): boolean {
 export function quoteForPosixShell(filePath: string): string {
     return "'" + filePath.replace(/'/g, "'\\''") + "'";
 }
+
+// 全屏 TUI（alternate screen + SGR 鼠标上报，例如 Pi Agent / Claude Code）的滚轮换算。
+// xterm.js 自身每个 DOM wheel 事件只回发一个 SGR 滚轮报告，Windows 鼠标一格滚轮（deltaY≈100px）
+// 只能滚 1 行，用户会感觉"滚不动"。这里把像素增量换算成"行数"并累计小数部分：
+//   * DOM_DELTA_PIXEL: 一格 ≈ 0.5 个屏幕行高 → 约 3 行/格（常见终端的默认手感）
+//   * DOM_DELTA_LINE: 直接用 deltaY
+//   * DOM_DELTA_PAGE: deltaY * rows
+// 返回整数 steps（正=向下，负=向上，与 deltaY 同号）和新的累计值 accum。
+export const TuiWheelPixelLinesPerCell = 0.5;
+export const TuiWheelMaxStepsPerEvent = 60;
+
+export function computeTuiWheelSteps(
+    deltaY: number,
+    deltaMode: number,
+    rows: number,
+    cellHeightCss: number,
+    accum: number
+): { steps: number; accum: number } {
+    if (!Number.isFinite(deltaY) || deltaY === 0) {
+        return { steps: 0, accum };
+    }
+    let linesFloat: number;
+    if (deltaMode === 1) {
+        // DOM_DELTA_LINE
+        linesFloat = deltaY;
+    } else if (deltaMode === 2) {
+        // DOM_DELTA_PAGE
+        linesFloat = deltaY * Math.max(1, rows);
+    } else {
+        // DOM_DELTA_PIXEL
+        const cellH = cellHeightCss > 2 && Number.isFinite(cellHeightCss) ? cellHeightCss : 18;
+        linesFloat = (deltaY / cellH) * TuiWheelPixelLinesPerCell;
+    }
+    const total = accum + linesFloat;
+    let steps = Math.trunc(total);
+    if (!Number.isFinite(steps)) {
+        return { steps: 0, accum: 0 };
+    }
+    if (steps > TuiWheelMaxStepsPerEvent) steps = TuiWheelMaxStepsPerEvent;
+    if (steps < -TuiWheelMaxStepsPerEvent) steps = -TuiWheelMaxStepsPerEvent;
+    return { steps, accum: total - steps };
+}

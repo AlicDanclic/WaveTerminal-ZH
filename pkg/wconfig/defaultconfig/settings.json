@@ -7,7 +7,6 @@
     "app:confirmquit": true,
     "app:hideaibutton": false,
     "term:showsplitbuttons": true,
-    "term:scrollback": 10000,
     "app:disablectrlshiftarrows": false,
     "app:disablectrlshiftdisplay": false,
     "app:focusfollowscursor": "off",

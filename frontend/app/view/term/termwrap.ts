@@ -40,6 +40,7 @@ import {
 import { makeTermLinkHandlers } from "./term-links";
 import {
     bufferLinesToText,
+    computeTuiWheelSteps,
     createTempFileFromBlob,
     extractAllClipboardData,
     normalizeCursorStyle,
@@ -133,6 +134,10 @@ export class TermWrap {
     hoveredLinkUri: string | null = null;
     onLinkHover?: (uri: string | null, mouseX: number, mouseY: number, showUrl: boolean) => void;
 
+    // 全屏 TUI（alternate screen + SGR 鼠标上报）滚轮转发状态
+    sgrMouseEncoding: boolean = false;
+    tuiWheelAccum: number = 0;
+
     // Paste deduplication
     // xterm.js paste() method triggers onData event, which can cause duplicate sends
     lastPasteData: string = "";
@@ -224,6 +229,34 @@ export class TermWrap {
                 return false;
             }
         });
+        // 记住应用是否开启了 SGR 鼠标编码（CSI ?1006h / ?1006l）：
+        // 全屏 TUI 的滚轮转发需要按 SGR 格式回发鼠标报告。
+        this.toDispose.push(
+            this.terminal.parser.registerCsiHandler({ prefix: "?", final: "h" }, (params) => {
+                const has = (code: number) =>
+                    (params ?? []).some((p) => (Array.isArray(p) ? p.includes(code) : p === code));
+                if (has(1006)) {
+                    this.sgrMouseEncoding = true;
+                }
+                if (has(1049)) {
+                    this.tuiWheelAccum = 0;
+                }
+                return false;
+            })
+        );
+        this.toDispose.push(
+            this.terminal.parser.registerCsiHandler({ prefix: "?", final: "l" }, (params) => {
+                const has = (code: number) =>
+                    (params ?? []).some((p) => (Array.isArray(p) ? p.includes(code) : p === code));
+                if (has(1006)) {
+                    this.sgrMouseEncoding = false;
+                }
+                if (has(1049)) {
+                    this.tuiWheelAccum = 0;
+                }
+                return false;
+            })
+        );
         this.toDispose.push(
             this.terminal.parser.registerCsiHandler({ final: "J" }, (params) => {
                 if (params == null || params.length < 1) {
@@ -301,6 +334,7 @@ export class TermWrap {
             }
             return waveOptions.keydownHandler(e);
         });
+        this.terminal.attachCustomWheelEventHandler((e: WheelEvent) => this.handleCustomWheel(e));
         this.connectElem = connectElem;
         this.mainFileSubject = null;
         this.heldData = [];
@@ -348,6 +382,84 @@ export class TermWrap {
                 this.connectElem.removeEventListener("paste", pasteHandler, true);
             },
         });
+    }
+
+    // 全屏 TUI（Pi Agent / Claude Code 等 alt-screen 应用）的滚轮转发。
+    // 这类应用会开鼠标上报（?1000/?1002/?1003 + ?1006）并自己滚动内部对话。
+    // xterm.js 默认每个 DOM wheel 事件只回发 1 个 SGR 滚轮报告 → Windows 一格滚轮只滚 1 行，
+    // 手感像"滚不动"；这里按像素增量换算成多行（约 3 行/格）并累计小数部分，逐个回发 SGR 报告。
+    // 普通缓冲（shell 历史）仍交给 xterm 自己做回滚滚动。
+    handleCustomWheel(ev: WheelEvent): boolean {
+        if (ev == null || ev.deltaY === 0) {
+            return true;
+        }
+        if (this.terminal.buffer.active.type !== "alternate") {
+            this.tuiWheelAccum = 0;
+            return true;
+        }
+        const mode = this.terminal.modes.mouseTrackingMode;
+        if (mode !== "vt200" && mode !== "drag" && mode !== "any") {
+            return true;
+        }
+        if (!this.isSgrMouseEncoding()) {
+            return true;
+        }
+        if (ev.ctrlKey || ev.altKey) {
+            // 留给 xterm 原路径（Alt+滚轮 在 Pi 里是 5 倍加速）
+            return true;
+        }
+        const rows = this.terminal.rows;
+        const cols = this.terminal.cols;
+        if (rows <= 0 || cols <= 0) {
+            return true;
+        }
+        const rect = this.getTermScreenRect();
+        const cellH = rect != null ? rect.height / rows : 18;
+        const { steps, accum } = computeTuiWheelSteps(ev.deltaY, ev.deltaMode, rows, cellH, this.tuiWheelAccum);
+        this.tuiWheelAccum = accum;
+        if (steps === 0) {
+            // 小数部分还在累计：吞掉这次事件，别让 xterm 再发一个报告
+            return false;
+        }
+        const button = steps < 0 ? 64 : 65; // deltaY<0 = 向上滚
+        let col = Math.max(1, Math.floor(cols / 2));
+        let row = Math.max(1, Math.floor(rows / 2));
+        if (rect != null && ev.clientX != 0 && ev.clientY != 0) {
+            const cw = rect.width / cols;
+            const ch = rect.height / rows;
+            col = Math.min(cols, Math.max(1, Math.floor((ev.clientX - rect.left) / cw) + 1));
+            row = Math.min(rows, Math.max(1, Math.floor((ev.clientY - rect.top) / ch) + 1));
+        }
+        const seq = `\x1b[<${button};${col};${row}M`;
+        let payload = "";
+        for (let i = 0; i < Math.abs(steps); i++) {
+            payload += seq;
+        }
+        this.sendDataHandler?.(payload);
+        this.multiInputCallback?.(payload);
+        return false;
+    }
+
+    // SGR 编码（?1006h）：优先读 xterm 内部当前编码（快照恢复后也准确），否则用解析到的标记
+    isSgrMouseEncoding(): boolean {
+        const core = (this.terminal as any)._core;
+        const enc = core?.coreMouseService?.activeEncoding;
+        if (typeof enc === "string") {
+            return enc === "SGR";
+        }
+        return this.sgrMouseEncoding;
+    }
+
+    getTermScreenRect(): DOMRect | null {
+        const el = (this.terminal.element?.querySelector(".xterm-screen") as HTMLElement | null) ?? this.terminal.element;
+        if (el == null || typeof el.getBoundingClientRect !== "function") {
+            return null;
+        }
+        const rect = el.getBoundingClientRect();
+        if (rect == null || rect.width <= 0 || rect.height <= 0) {
+            return null;
+        }
+        return rect;
     }
 
     // 非活动标签只是一个被移出屏幕的 WebContentsView（见 emain-window.ts），
