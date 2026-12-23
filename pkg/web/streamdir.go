@@ -87,6 +87,11 @@ func sanitizeArchiveName(name string, fallback string) string {
 }
 
 func streamDirArchive(ctx context.Context, w http.ResponseWriter, rootUri string, archiveName string) error {
+	// 打包下载是流式的（可能持续几分钟）：先清掉 http.Server 的 WriteTimeout（21s），
+	// 否则大目录 zip 会在第 21 秒被掐断，Chromium 侧表现为下载失败/文件损坏。
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Time{}); err != nil {
+		log.Printf("stream-dir: cannot clear write deadline: %v\n", err)
+	}
 	fileInfo, err := wshfs.Stat(ctx, rootUri)
 	if err != nil {
 		log.Printf("stream-dir stat-error path=%q err=%v\n", rootUri, err)

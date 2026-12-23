@@ -329,6 +329,12 @@ func resolveStreamRange(size int64, rangeHeader string) (sr streamRange, ok bool
 
 func handleStreamFileFromReader(w http.ResponseWriter, r *http.Request, path string, no404 bool) error {
 	startTime := time.Now()
+	// 大文件下载会远超 server 的 WriteTimeout（21s）：必须在开流前清掉写截止时间，
+	// 否则下载到第 21 秒就被 http.Server 掐断（客户端存下半截文件）。
+	// 注意：这次调用要在 stat/open 之前，远程 stat 慢的时候也会吃掉超时预算。
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Time{}); err != nil {
+		log.Printf("stream-file: cannot clear write deadline: %v\n", err)
+	}
 	rangeHeader := r.Header.Get("Range")
 	log.Printf("stream-file path=%q range=%q\n", path, rangeHeader)
 
@@ -407,7 +413,6 @@ func handleStreamFileFromReader(w http.ResponseWriter, r *http.Request, path str
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", sr.Start, sr.End, fileInfo.Size))
 		w.WriteHeader(http.StatusPartialContent)
 	}
-	http.NewResponseController(w).SetWriteDeadline(time.Time{})
 	written, copyErr := io.Copy(w, reader)
 	if copyErr != nil && r.Context().Err() == nil {
 		log.Printf("error streaming file %q: %v (sent %d of %d bytes)\n", path, copyErr, written, sr.Length)

@@ -3,6 +3,7 @@
 
 import { App } from "@/app/app";
 import { loadMonaco } from "@/app/monaco/monaco-env";
+import { initDownloadProgressTracking } from "@/app/store/download-progress";
 import { loadBadges } from "@/app/store/badge";
 import { GlobalModel } from "@/app/store/global-model";
 import {
@@ -33,6 +34,7 @@ import * as WOS from "@/store/wos";
 import { loadFonts } from "@/util/fontutil";
 import { setKeyUtilPlatform } from "@/util/keyutil";
 import { isMacOS, setMacOSVersion } from "@/util/platformutil";
+import { TabActivatedEvent } from "@/util/sharedconst";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -63,6 +65,7 @@ async function initBare() {
     document.body.classList.add("is-transparent");
     getApi().onWaveInit(initWaveWrap);
     getApi().onBuilderInit(initBuilderWrap);
+    initDownloadProgressTracking();
     setKeyUtilPlatform(platform);
     loadFonts();
     updateZoomFactor(getApi().getZoomFactor());
@@ -117,6 +120,11 @@ async function reinitWave() {
     getApi().setWindowInitStatus("wave-ready");
     globalStore.set(atoms.reinitVersion, globalStore.get(atoms.reinitVersion) + 1);
     globalStore.set(atoms.updaterStatusAtom, getApi().getUpdaterStatus());
+    // 标签切回前台：主进程只是把这个标签的 WebContentsView 挪回屏幕（见 emain-window.ts），
+    // 渲染进程不会自动重绘。通知各终端做一次 fit + refresh（TermWrap.registerRepaintHandlers）。
+    requestAnimationFrame(() => {
+        window.dispatchEvent(new CustomEvent(TabActivatedEvent));
+    });
     setTimeout(() => {
         globalRefocus();
     }, 50);

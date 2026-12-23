@@ -30,7 +30,6 @@ import "overlayscrollbars/overlayscrollbars.css";
 import { useEffect, useRef } from "react";
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
-import { DownloadProgressOverlay } from "@/app/element/transfer-overlay";
 import { AppBackground } from "./app-bg";
 import { CenteredDiv } from "./element/quickelems";
 
@@ -385,7 +384,6 @@ const AppInner = () => {
             <AppFocusHandler />
             <AppSettingsUpdater />
             <BadgeAutoClearing />
-            <DownloadProgressOverlay />
             <DndProvider backend={HTML5Backend}>
                 <Workspace />
             </DndProvider>

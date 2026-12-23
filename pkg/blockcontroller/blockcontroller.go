@@ -112,13 +112,16 @@ func TermFileNameForSession(sessionId string) string {
 	return wavebase.BlockFile_Term + ":" + sid
 }
 
-// TermCacheFileNameForSession 返回会话回滚缓存文件名（仅主会话保存缓存）
+// TermCacheFileNameForSession 返回会话回滚缓存文件名
+// 主会话保持旧名字（cache:term:full），附加会话按 <sid> 分开存。
+// 附加会话必须有自己的序列化快照：term:<sid> 是 2MB 环形原始字节文件，
+// 一旦绕满就只能从半截流开始回放，全屏 TUI（alt-screen）会因此无法重建。
 func TermCacheFileNameForSession(sessionId string) string {
 	sid := NormalizeSessionId(sessionId)
 	if sid == SessionId_Main {
 		return wavebase.BlockFile_Cache
 	}
-	return ""
+	return wavebase.BlockFile_Cache + ":" + sid
 }
 
 // Registry for all controllers
@@ -479,7 +482,10 @@ func CreateSession(ctx context.Context, tabId string, blockId string, sessionId 
 		return "", fmt.Errorf("multi-session is only supported for shell/cmd blocks (got %q)", controllerName)
 	}
 	if jobcontroller.IsBlockIdTermDurable(blockId) {
-		return "", fmt.Errorf("durable terminal blocks do not support multiple sessions")
+		// durable 只作用于主会话（见 blockcontroller.go 里 shouldUseDurableShellController 的 sid==main 判断）；
+		// 附加会话是独立普通 ShellController，写自己的 term:<sid>，与 durable 主会话互不冲突。
+		// 这里只记日志、不再拒绝：否则 SSH（默认 durable）/带 JobId 的块上“＋新会话”永远不可用。
+		log.Printf("block %s is durable; additional session %s will not be durable\n", blockId, sid)
 	}
 	connName := blockData.Meta.GetString(waveobj.MetaKey_Connection, "")
 	controller := MakeShellControllerForSession(tabId, blockId, controllerName, connName, sid)

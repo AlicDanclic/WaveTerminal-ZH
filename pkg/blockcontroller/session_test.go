@@ -50,8 +50,8 @@ func TestSessionFileNames(t *testing.T) {
 	}{
 		{"", "term", "cache:term:full", "b1"},
 		{"main", "term", "cache:term:full", "b1"},
-		{"s1", "term:s1", "", "b1|s1"},
-		{"abc-123", "term:abc-123", "", "b1|abc-123"},
+		{"s1", "term:s1", "cache:term:full:s1", "b1|s1"},
+		{"abc-123", "term:abc-123", "cache:term:full:abc-123", "b1|abc-123"},
 	}
 	for _, tc := range cases {
 		if got := TermFileNameForSession(tc.sessionId); got != tc.wantTerm {

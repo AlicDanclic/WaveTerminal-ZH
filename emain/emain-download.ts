@@ -86,13 +86,54 @@ export function configureDownloadHandling(sess: Electron.Session): void {
             webContents.send("download-progress", evt);
         };
         sendProgress("started");
+
+        // 大文件下载常见失败是网络瞬断 / 服务端断流（state=interrupted）。
+        // Chromium 本身支持断点续传，只要 canResume() 就自动重试几次，避免“几十 MB 白下”。
+        const maxResumeAttempts = 5;
+        let resumeAttempts = 0;
+        const tryResume = (reason: string): void => {
+            if (resumeAttempts >= maxResumeAttempts) {
+                console.log("download: giving up resume after", resumeAttempts, "attempts", reason);
+                return;
+            }
+            if (!item.canResume()) {
+                console.log("download: interrupted and not resumable (server may not support Range)", reason);
+                return;
+            }
+            resumeAttempts++;
+            const delay = 1000 * resumeAttempts;
+            console.log(
+                "download: resume attempt",
+                resumeAttempts,
+                "in",
+                delay + "ms",
+                "received=",
+                item.getReceivedBytes(),
+                "reason=",
+                reason
+            );
+            setTimeout(() => {
+                try {
+                    item.resume();
+                } catch (e) {
+                    console.log("download: resume failed", e);
+                }
+            }, delay);
+        };
+
         item.on("updated", (_evt, state) => {
             sendProgress(state);
             if (state === "interrupted") {
                 console.log("download: interrupted", savePath, item.getReceivedBytes(), "of", item.getTotalBytes());
+                // updated 里的 interrupted 之后通常还会来 done，先在这里尝试续传
+                tryResume("updated");
             }
         });
         item.on("done", (_evt, state) => {
+            if (state === "interrupted") {
+                // done 之后仍可 resume（Electron/Chromium 语义），续传期间不要从 activeDownloads 移除
+                tryResume("done");
+            }
             activeDownloads.delete(downloadId);
             const total = item.getTotalBytes();
             const received = item.getReceivedBytes();

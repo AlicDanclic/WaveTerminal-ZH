@@ -18,6 +18,7 @@ import {
 } from "@/store/global";
 import * as services from "@/store/services";
 import { PLATFORM, PlatformMacOS } from "@/util/platformutil";
+import { TabActivatedEvent } from "@/util/sharedconst";
 import { base64ToArray, fireAndForget } from "@/util/util";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
@@ -52,7 +53,9 @@ const TermFileName = "term";
 const TermCacheFileName = "cache:term:full";
 export const MainSessionId = "main";
 
-// 块内多会话：主会话用 "term"/"cache:term:full"，附加会话用 "term:<sid>"（无缓存文件）
+// 块内多会话：主会话用 "term"/"cache:term:full"，附加会话用 "term:<sid>"/"cache:term:full:<sid>"
+// 附加会话也必须有序列化快照：term:<sid> 是 2MB 环形原始字节文件，绕满后
+// 回放只能从半截 ANSI 流开始，全屏 TUI（alt-screen）无法重建。
 export function termFileNameForSession(sessionId?: string): string {
     const sid = sessionId ?? MainSessionId;
     if (sid === MainSessionId || sid === "") {
@@ -66,7 +69,7 @@ export function termCacheFileNameForSession(sessionId?: string): string {
     if (sid === MainSessionId || sid === "") {
         return TermCacheFileName;
     }
-    return "";
+    return TermCacheFileName + ":" + sid;
 }
 const MinDataProcessedForCache = 100 * 1024;
 export const SupportsImageInput = true;
@@ -108,6 +111,7 @@ export class TermWrap {
     loaded: boolean;
     heldData: Uint8Array[];
     handleResize_debounced: () => void;
+    repaintTerminal_debounced: ReturnType<typeof debounce>;
     hasResized: boolean;
     multiInputCallback: (data: string) => void;
     sendDataHandler: (data: string) => void;
@@ -301,7 +305,9 @@ export class TermWrap {
         this.mainFileSubject = null;
         this.heldData = [];
         this.handleResize_debounced = debounce(50, this.handleResize.bind(this));
+        this.repaintTerminal_debounced = debounce(50, this.repaintTerminal.bind(this));
         this.terminal.open(this.connectElem);
+        this.registerRepaintHandlers();
 
         const dragoverHandler = (e: DragEvent) => {
             e.preventDefault();
@@ -344,6 +350,57 @@ export class TermWrap {
         });
     }
 
+    // 非活动标签只是一个被移出屏幕的 WebContentsView（见 emain-window.ts），
+    // 回来时 Chromium 不会给渲染进程一个“需要重绘”的信号：xterm 的 WebGL 渲染器是脏行增量绘制，
+    // 于是会停在离屏前那一帧（部分行空白/过期），直到 ResizeObserver 触发 resize 才全量重绘。
+    // 这里监听三个“重新可见”的信号，主动做一次 fit + 全量 refresh。
+    registerRepaintHandlers() {
+        const repaint = () => this.repaintTerminal_debounced();
+        const onVisibilityChange = () => {
+            if (document.visibilityState === "visible") {
+                repaint();
+            }
+        };
+        const onTabActivated = () => {
+            repaint();
+        };
+        document.addEventListener("visibilitychange", onVisibilityChange);
+        window.addEventListener("focus", onTabActivated);
+        window.addEventListener(TabActivatedEvent, onTabActivated);
+        this.toDispose.push({
+            dispose: () => {
+                document.removeEventListener("visibilitychange", onVisibilityChange);
+                window.removeEventListener("focus", onTabActivated);
+                window.removeEventListener(TabActivatedEvent, onTabActivated);
+            },
+        });
+    }
+
+    repaintTerminal() {
+        if (this.terminal == null) {
+            return;
+        }
+        const rows = this.terminal.rows;
+        if (rows <= 0) {
+            return;
+        }
+        // 离屏期间窗口可能被调整过尺寸：先 fit（尺寸没变时 fit 是空操作）
+        this.fitAddon.fit();
+        if (this.terminal.rows <= 0) {
+            return;
+        }
+        if (this.webglAddon != null) {
+            // 纹理图集在离屏期间可能已经失效，清掉后 refresh 会重建
+            try {
+                const addon = this.webglAddon as unknown as { clearTextureAtlas?: () => void };
+                addon.clearTextureAtlas?.();
+            } catch (_) {
+                /* nothing */
+            }
+        }
+        this.terminal.refresh(0, this.terminal.rows - 1);
+    }
+
     getZoneId(): string {
         return this.blockId;
     }
@@ -379,6 +436,7 @@ export class TermWrap {
         if (renderer === "webgl") {
             const addon = new WebglAddon();
             this.webglContextLossDisposable = addon.onContextLoss(() => {
+                // 上下文丢失后切回 DOM 渲染器，此时 canvas 里的内容是旧的，必须全量重绘
                 this.setTermRenderer("dom");
             });
             this.terminal.loadAddon(addon);
@@ -388,6 +446,9 @@ export class TermWrap {
                 console.log("loaded webgl!");
                 loggedWebGL = true;
             }
+        }
+        if (this.repaintTerminal_debounced != null) {
+            this.repaintTerminal_debounced();
         }
     }
 
@@ -472,6 +533,7 @@ export class TermWrap {
         this.promptMarkers = [];
         this.webglContextLossDisposable?.dispose();
         this.webglContextLossDisposable = null;
+        this.repaintTerminal_debounced?.cancel();
         this.terminal.dispose();
         this.toDispose.forEach((d) => {
             try {
@@ -567,13 +629,23 @@ export class TermWrap {
                     this.terminal.resize(fileTermSize.cols, fileTermSize.rows);
                     didResize = true;
                 }
-                this.doTerminalWrite(cacheData, ptyOffset);
+                // 快照必须写完再恢复尺寸：xterm.write 是异步分块解析的，
+                // 边写边 resize 会把备用屏内容按错误宽度重排。
+                await this.doTerminalWrite(cacheData, ptyOffset);
                 if (didResize) {
                     this.terminal.resize(curTermSize.cols, curTermSize.rows);
                 }
             }
         }
         const { data: mainData, fileInfo: mainFile } = await fetchWaveFile(zoneId, this.termFileName, ptyOffset);
+        const maxSize = mainFile?.opts?.maxsize ?? 0;
+        const dataStart = mainFile?.opts?.circular && maxSize > 0 ? Math.max(0, mainFile.size - maxSize) : 0;
+        if (mainFile != null && dataStart > ptyOffset) {
+            // 环形原始文件已经绕过了快照点：中间一段字节丢了，能从快照 + 最新字节恢复多少算多少
+            console.warn(
+                `[termwrap] raw term file truncated, snapshot offset:${ptyOffset} data start:${dataStart}`
+            );
+        }
         console.log(
             `terminal loaded cachefile:${cacheData?.byteLength ?? 0} main:${mainData?.byteLength ?? 0} bytes, ${Date.now() - startTs}ms`
         );
@@ -629,11 +701,12 @@ export class TermWrap {
         const serializedOutput = this.serializeAddon.serialize();
         const termSize: TermSize = { rows: this.terminal.rows, cols: this.terminal.cols };
         console.log("idle timeout term", this.dataBytesProcessed, serializedOutput.length, termSize);
-        // 只有主会话有回滚缓存文件；附加会话直接回放 term:<sid> 文件即可
+        // 每个会话一份快照（含 alt-screen 状态）；恢复时 = 快照 + 快照之后的原始字节
         if (this.termCacheFileName) {
             fireAndForget(() =>
                 services.BlockService.SaveTerminalState(
                     this.blockId,
+                    this.sessionId,
                     serializedOutput,
                     "full",
                     this.ptyOffset,

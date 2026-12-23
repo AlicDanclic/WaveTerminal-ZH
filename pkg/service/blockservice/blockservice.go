@@ -38,11 +38,11 @@ func (bs *BlockService) GetControllerStatus(ctx context.Context, blockId string,
 func (*BlockService) SaveTerminalState_Meta() tsgenmeta.MethodMeta {
 	return tsgenmeta.MethodMeta{
 		Desc:     "save the terminal state to a blockfile",
-		ArgNames: []string{"ctx", "blockId", "state", "stateType", "ptyOffset", "termSize"},
+		ArgNames: []string{"ctx", "blockId", "sessionId", "state", "stateType", "ptyOffset", "termSize"},
 	}
 }
 
-func (bs *BlockService) SaveTerminalState(ctx context.Context, blockId string, state string, stateType string, ptyOffset int64, termSize waveobj.TermSize) error {
+func (bs *BlockService) SaveTerminalState(ctx context.Context, blockId string, sessionId string, state string, stateType string, ptyOffset int64, termSize waveobj.TermSize) error {
 	_, err := wstore.DBMustGet[*waveobj.Block](ctx, blockId)
 	if err != nil {
 		return err
@@ -50,9 +50,14 @@ func (bs *BlockService) SaveTerminalState(ctx context.Context, blockId string, s
 	if stateType != "full" && stateType != "preview" {
 		return fmt.Errorf("invalid state type: %q", stateType)
 	}
+	// 每个会话一份快照：主会话 = cache:term:full，附加会话 = cache:term:full:<sid>
+	cacheFileName := "cache:term:" + stateType
+	if stateType == "full" {
+		cacheFileName = blockcontroller.TermCacheFileNameForSession(sessionId)
+	}
 	// ignore MakeFile error (already exists is ok)
-	filestore.WFS.MakeFile(ctx, blockId, "cache:term:"+stateType, nil, wshrpc.FileOpts{})
-	err = filestore.WFS.WriteFile(ctx, blockId, "cache:term:"+stateType, []byte(state))
+	filestore.WFS.MakeFile(ctx, blockId, cacheFileName, nil, wshrpc.FileOpts{})
+	err = filestore.WFS.WriteFile(ctx, blockId, cacheFileName, []byte(state))
 	if err != nil {
 		return fmt.Errorf("cannot save terminal state: %w", err)
 	}
@@ -60,7 +65,7 @@ func (bs *BlockService) SaveTerminalState(ctx context.Context, blockId string, s
 		"ptyoffset": ptyOffset,
 		"termsize":  termSize,
 	}
-	err = filestore.WFS.WriteMeta(ctx, blockId, "cache:term:"+stateType, fileMeta, true)
+	err = filestore.WFS.WriteMeta(ctx, blockId, cacheFileName, fileMeta, true)
 	if err != nil {
 		return fmt.Errorf("cannot save terminal state meta: %w", err)
 	}
