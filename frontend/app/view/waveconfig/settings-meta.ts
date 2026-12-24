@@ -1,4 +1,4 @@
-// Copyright 2026, Command Line Inc.
+// Copyright 2026, AlicDanclic
 // SPDX-License-Identifier: Apache-2.0
 
 // 设置项元数据：把 schema（只有 type/enum）补成「可视化设置」需要的

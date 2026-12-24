@@ -1,4 +1,4 @@
-// Copyright 2026, Command Line Inc.
+// Copyright 2026, AlicDanclic
 // SPDX-License-Identifier: Apache-2.0
 
 // 简体中文词典：English source -> 中文译文
