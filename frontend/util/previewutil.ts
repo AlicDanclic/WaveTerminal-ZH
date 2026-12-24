@@ -1,3 +1,4 @@
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-24).
 import { createBlock, getApi } from "@/app/store/global";
 import { t } from "@/i18n/i18n";
 import { makeNativeLabel } from "./platformutil";

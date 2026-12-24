@@ -1,3 +1,4 @@
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-24).
 import { t } from "@/i18n/i18n";
 import { fireAndForget, makeIconClass } from "@/util/util";
 import clsx from "clsx";

@@ -1,6 +1,7 @@
 import { t } from "@/i18n/i18n";
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-24).
 
 const UpgradeOnboardingModal_v0_14_6_Content = () => {
     return (

@@ -1,5 +1,6 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-24).
 
 import backgroundsJson from "../../../pkg/wconfig/defaultconfig/backgrounds.json";
 import mimetypesJson from "../../../pkg/wconfig/defaultconfig/mimetypes.json";
@@ -10,6 +11,8 @@ import waveaiJson from "../../../pkg/wconfig/defaultconfig/waveai.json";
 import widgetsJson from "../../../pkg/wconfig/defaultconfig/widgets.json";
 
 export const DefaultFullConfig: FullConfigType = {
+    version: "0.0.0-preview",
+    buildtime: "",
     settings: settingsJson as SettingsType,
     mimetypes: mimetypesJson as unknown as { [key: string]: MimeTypeConfigType },
     defaultwidgets: widgetsJson as unknown as { [key: string]: WidgetConfigType },

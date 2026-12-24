@@ -1,5 +1,6 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-24).
 
 const previewElectronApi: ElectronApi = {
     getAuthKey: () => "",
@@ -23,6 +24,9 @@ const previewElectronApi: ElectronApi = {
     onIframeNavigate: (_callback: (url: string) => void) => {},
     downloadFile: (_path: string) => {},
     downloadDirectory: (_path: string) => {},
+    onDownloadProgress: (_callback: (evt: DownloadProgressEvent) => void) => {},
+    cancelDownload: (_downloadId: string) => {},
+    getPathForFile: (_file: File) => "",
     openExternal: (_url: string) => {},
     onFullScreenChange: (_callback: (isFullScreen: boolean) => void) => {},
     onZoomFactorChange: (_callback: (zoomFactor: number) => void) => {},

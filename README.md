@@ -107,7 +107,8 @@ build/          打包资源（图标、脚本）
 本项目沿用上游的 **Apache License 2.0**（见 [LICENSE](LICENSE)）。
 
 - 版权与归属声明：`NOTICE` 中为 `Copyright 2025, Command Line Inc.`；源文件头保留原作者版权与 SPDX 标识。
-- 分发（源码或二进制）时必须附带 `LICENSE` 副本并保留 `NOTICE` 内容；修改过的文件需注明已修改。
+- 分发（源码或二进制）时必须附带 `LICENSE` 副本并保留 `NOTICE` 内容；修改过的上游文件在文件头带 `Modified by AlicDanclic for WaveTerminal-ZH (日期)` 声明（由 `tools/license/add-mod-notice.py` 维护；JSON/Markdown 等无法加注释的文件由 `NOTICE` 覆盖）。
+- 本分支新增的源文件版权头为 `Copyright 2026, AlicDanclic` + `SPDX-License-Identifier: Apache-2.0`。
 - 本仓库的汉化与增强修改仅作为**非官方分支**提供，不代表 Command Line Inc.；`Wave Terminal` 名称与 Logo 属其各自权利人，Apache-2.0 不授予商标许可。
 
 更完整的许可要求说明见 [NOTICE](NOTICE) 与 [LICENSE](LICENSE)，或查阅 [Apache License 2.0 原文](https://www.apache.org/licenses/LICENSE-2.0)。

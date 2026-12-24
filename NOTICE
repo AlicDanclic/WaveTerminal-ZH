@@ -2,3 +2,8 @@ Copyright 2025, Command Line Inc.
 
 Modifications Copyright 2026 AlicDanclic (WaveTerminal-ZH unofficial fork)
 https://github.com/AlicDanclic/WaveTerminal-ZH
+
+Source files changed relative to upstream carry a "Modified by AlicDanclic for
+WaveTerminal-ZH" notice in their header where the file format permits comments.
+JSON / Markdown / lock files cannot carry comments; their changes are covered by
+this NOTICE and the repository history.
