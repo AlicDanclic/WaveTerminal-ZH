@@ -110,6 +110,10 @@ declare global {
         downloadDirectory: (path: string) => void; // download-dir（打包成 zip 下载文件夹）
         onDownloadProgress: (callback: (evt: DownloadProgressEvent) => void) => void; // download-progress
         cancelDownload: (downloadId: string) => void; // cancel-download
+        showDownloadSaveDialog: (opts: { defaultPath?: string; isdir?: boolean }) => Promise<string | null>; // show-download-save-dialog
+        showDownloadConflictDialog: (opts: { filename?: string; path?: string; forUpload?: boolean }) => Promise<"overwrite" | "rename" | "saveas" | "skip" | null>; // show-download-conflict-dialog
+        showConfirmDialog: (opts: { title?: string; message?: string; detail?: string; confirmLabel?: string; cancelLabel?: string }) => Promise<boolean>; // show-confirm-dialog
+        showItemInFolder: (filePath: string) => void; // show-item-in-folder
         openExternal: (url: string) => void; // open-external
         onFullScreenChange: (callback: (isFullScreen: boolean) => void) => void; // fullscreen-change
         onZoomFactorChange: (callback: (zoomFactor: number) => void) => void; // zoom-factor-change

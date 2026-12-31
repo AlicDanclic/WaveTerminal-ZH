@@ -1,5 +1,6 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-30).
 
 package wshfs
 
@@ -10,6 +11,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/wavetermdev/waveterm/pkg/remote/connparse"
@@ -300,4 +302,151 @@ func copyInternal(srcConn, destConn *connparse.Connection, opts *wshrpc.FileCopy
 		timeout = DefaultTimeout.Milliseconds()
 	}
 	return wshclient.RemoteFileCopyCommand(RpcClient, wshrpc.CommandFileCopyData{SrcUri: srcConn.GetFullURI(), DestUri: destConn.GetFullURI(), Opts: opts}, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(destConn.Host), Timeout: timeout})
+}
+
+// FormatUri builds a wsh:// URI for a connection and raw path.
+func FormatUri(conn string, path string) string {
+	if conn == "" {
+		conn = wshrpc.LocalConnName
+	}
+	return "wsh://" + conn + "/" + path
+}
+
+// FileChunk reads up to size bytes starting at offset from a (possibly remote) file.
+// Returns the data, the total file size, and modification time in milliseconds.
+func FileChunk(ctx context.Context, path string, offset int64, size int) ([]byte, int64, int64, error) {
+	conn, err := parseConnection(ctx, path)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	rtn, err := wshclient.RemoteFileChunkCommand(RpcClient, wshrpc.CommandRemoteFileChunkData{
+		Path:   conn.Path,
+		Offset: offset,
+		Size:   size,
+	}, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(conn.Host)})
+	if err != nil {
+		// Older remote wsh helpers do not know the chunk command: fall back to the
+		// long-standing byte-range file stream so downloads still work.
+		if strings.Contains(err.Error(), "not found") {
+			return fileChunkViaStream(ctx, conn, offset, size)
+		}
+		return nil, 0, 0, err
+	}
+	if rtn == nil || rtn.NotFound {
+		return nil, 0, 0, fmt.Errorf("file not found: %q", path)
+	}
+	data, err := base64.StdEncoding.DecodeString(rtn.Data64)
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("cannot decode chunk data: %w", err)
+	}
+	return data, rtn.Size, rtn.ModTime, nil
+}
+
+// ArchiveDir asks the remote host to package a directory into a tar.gz temp archive.
+// The caller must delete the returned ArchivePath when finished.
+func ArchiveDir(ctx context.Context, path string) (*wshrpc.CommandRemoteFolderArchiveRtnData, error) {
+	conn, err := parseConnection(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	rtn, err := wshclient.RemoteFolderArchiveCommand(RpcClient, wshrpc.CommandRemoteFolderArchiveData{Path: conn.Path}, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(conn.Host)})
+	if err != nil {
+		return nil, err
+	}
+	if rtn == nil || rtn.NotFound {
+		return nil, fmt.Errorf("directory not found: %q", path)
+	}
+	return rtn, nil
+}
+
+func fileChunkViaStream(ctx context.Context, conn *connparse.Connection, offset int64, size int) ([]byte, int64, int64, error) {
+	broker := RpcClient.StreamBroker
+	if broker == nil {
+		return nil, 0, 0, fmt.Errorf("stream broker not available")
+	}
+	if RpcClientRouteId == "" {
+		return nil, 0, 0, fmt.Errorf("no route id available")
+	}
+	readerRouteId := RpcClientRouteId
+	writerRouteId := wshutil.MakeConnectionRouteId(conn.Host)
+	reader, streamMeta := broker.CreateStreamReader(readerRouteId, writerRouteId, 256*1024)
+	defer reader.Close()
+	go func() {
+		<-ctx.Done()
+		reader.Close()
+	}()
+	byteRange := fmt.Sprintf("%d-%d", offset, offset+int64(size)-1)
+	remoteData := wshrpc.CommandRemoteFileStreamData{
+		Path:       conn.Path,
+		ByteRange:  byteRange,
+		StreamMeta: *streamMeta,
+	}
+	fileInfo, err := wshclient.RemoteFileStreamCommand(RpcClient, remoteData, &wshrpc.RpcOpts{Route: writerRouteId})
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("starting remote file stream: %w", err)
+	}
+	if fileInfo == nil || fileInfo.NotFound {
+		return nil, 0, 0, fmt.Errorf("file not found: %q", conn.Path)
+	}
+	if fileInfo.IsDir {
+		return nil, 0, 0, fmt.Errorf("path is a directory")
+	}
+	data, err := io.ReadAll(reader)
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("reading file stream: %w", err)
+	}
+	return data, fileInfo.Size, fileInfo.ModTime, nil
+}
+
+// WriteAt writes data at offset on a (possibly remote) file. For offset 0 with
+// truncate=true the file is recreated, which makes chunked uploads idempotent.
+func WriteAt(ctx context.Context, path string, offset int64, data []byte, truncate bool) error {
+	conn, err := parseConnection(ctx, path)
+	if err != nil {
+		return err
+	}
+	if len(data) > RemoteFileTransferSizeLimit {
+		return fmt.Errorf("file chunk size %d exceeds transfer limit of %d bytes", len(data), RemoteFileTransferSizeLimit)
+	}
+	info := &wshrpc.FileInfo{
+		Path: conn.Path,
+		Opts: &wshrpc.FileOpts{Truncate: truncate && offset == 0},
+	}
+	rpcData := wshrpc.FileData{
+		Info:   info,
+		Data64: base64.StdEncoding.EncodeToString(data),
+		At:     &wshrpc.FileDataAt{Offset: offset},
+	}
+	return wshclient.RemoteWriteFileCommand(RpcClient, rpcData, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(conn.Host)})
+}
+
+// ExtractArchive asks the destination host to extract a tar.gz archive into destPath.
+func ExtractArchive(ctx context.Context, archiveUri string, destUri string) error {
+	archiveConn, err := parseConnection(ctx, archiveUri)
+	if err != nil {
+		return err
+	}
+	destConn, err := parseConnection(ctx, destUri)
+	if err != nil {
+		return err
+	}
+	if archiveConn.Host != destConn.Host {
+		return fmt.Errorf("archive and destination must be on the same host")
+	}
+	return wshclient.RemoteExtractArchiveCommand(RpcClient, wshrpc.CommandRemoteExtractArchiveData{
+		ArchivePath: archiveConn.Path,
+		DestPath:    destConn.Path,
+	}, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(destConn.Host)})
+}
+
+// Chmod changes the permission bits of a (possibly remote) path.
+func Chmod(ctx context.Context, data wshrpc.CommandChmodFileData) error {
+	conn, err := parseConnection(ctx, data.Path)
+	if err != nil {
+		return err
+	}
+	return wshclient.RemoteChmodCommand(RpcClient, wshrpc.CommandRemoteChmodData{
+		Path: conn.Path,
+		Mode: data.Mode,
+	}, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(conn.Host)})
 }

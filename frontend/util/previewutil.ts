@@ -3,7 +3,21 @@ import { createBlock, getApi } from "@/app/store/global";
 import { t } from "@/i18n/i18n";
 import { makeNativeLabel } from "./platformutil";
 import { fireAndForget } from "./util";
+import { startDownloadTransfer } from "./downloadutil";
 import { formatRemoteUri } from "./waveutil";
+
+function beginDownload(conn: string, finfo: FileInfo) {
+    const effectiveConn = conn || "local";
+    const uri = formatRemoteUri(finfo.path, effectiveConn);
+    const name = finfo.name || finfo.path.split("/").filter(Boolean).pop() || "download";
+    fireAndForget(async () => {
+        try {
+            await startDownloadTransfer({ uri, conn: effectiveConn, name, isDir: finfo.isdir });
+        } catch (e) {
+            console.error("download failed", e);
+        }
+    });
+}
 
 export function addOpenMenuItems(menu: ContextMenuItem[], conn: string, finfo: FileInfo): ContextMenuItem[] {
     if (!finfo) {
@@ -21,15 +35,13 @@ export function addOpenMenuItems(menu: ContextMenuItem[], conn: string, finfo: F
                 getApi().openNativePath(finfo.isdir ? finfo.path : finfo.dir);
             },
         });
-        // 本地目录也支持打包下载（走后端 conn:local）
-        if (finfo.isdir) {
-            menu.push({
-                label: t("Download Folder (zip)"),
-                click: () => {
-                    getApi().downloadDirectory(formatRemoteUri(finfo.path, "local"));
-                },
-            });
-        }
+        // 本地文件/目录也走统一传输引擎（默认下载目录/冲突询问/进度面板一致）
+        menu.push({
+            label: finfo.isdir ? t("Download Folder") : t("Download File"),
+            click: () => {
+                beginDownload("local", finfo);
+            },
+        });
         // if the entry is a file, open it in the default application
         if (!finfo.isdir) {
             menu.push({
@@ -40,23 +52,12 @@ export function addOpenMenuItems(menu: ContextMenuItem[], conn: string, finfo: F
             });
         }
     } else {
-        if (finfo.isdir) {
-            menu.push({
-                label: t("Download Folder (zip)"),
-                click: () => {
-                    const remoteUri = formatRemoteUri(finfo.path, conn);
-                    getApi().downloadDirectory(remoteUri);
-                },
-            });
-        } else {
-            menu.push({
-                label: t("Download File"),
-                click: () => {
-                    const remoteUri = formatRemoteUri(finfo.path, conn);
-                    getApi().downloadFile(remoteUri);
-                },
-            });
-        }
+        menu.push({
+            label: finfo.isdir ? t("Download Folder") : t("Download File"),
+            click: () => {
+                beginDownload(conn, finfo);
+            },
+        });
     }
     menu.push({
         type: "separator",

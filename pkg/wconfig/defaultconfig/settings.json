@@ -36,6 +36,16 @@
     "term:cursorblink": false,
     "term:copyonselect": true,
     "term:trimtrailingwhitespace": true,
-    "term:durable": false,
-    "preview:defaultsort": "name"
+    "term:durable": true,
+    "preview:defaultsort": "name",
+    "download:savepath": "",
+    "download:askeachtime": false,
+    "download:conflict": "ask",
+    "download:groupbyserver": false,
+    "download:addtimestamp": false,
+    "download:autoremovecompleted": false,
+    "upload:conflict": "ask",
+    "upload:autoremovecompleted": false,
+    "transfer:compressfolders": true,
+    "transfer:maxconcurrent": 2
 }

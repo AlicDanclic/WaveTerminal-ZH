@@ -188,6 +188,9 @@ type WshRpcInterface interface {
 	WshRpcFileInterface
 	WaveFileReadStreamCommand(ctx context.Context, data CommandWaveFileReadStreamData) (*WaveFileInfo, error)
 
+	// transfers
+	WshRpcTransferInterface
+
 	// builder
 	WshRpcBuilderInterface
 

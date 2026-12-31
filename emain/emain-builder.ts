@@ -1,5 +1,6 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-31).
 
 import { ClientService } from "@/app/store/services";
 import { RpcApi } from "@/app/store/wshclientapi";
@@ -67,6 +68,7 @@ export async function createBuilderWindow(appId: string): Promise<BuilderWindowT
         webPreferences: {
             preload: path.join(getElectronAppBasePath(), "preload", "index.cjs"),
             webviewTag: true,
+            backgroundThrottling: false,
         },
     });
 

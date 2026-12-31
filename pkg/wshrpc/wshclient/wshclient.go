@@ -1,6 +1,6 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
-// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-24).
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-30).
 
 // Generated Code. DO NOT EDIT.
 
@@ -321,6 +321,12 @@ func FetchSuggestionsCommand(w *wshutil.WshRpc, data wshrpc.FetchSuggestionsData
 // command "fileappend", wshserver.FileAppendCommand
 func FileAppendCommand(w *wshutil.WshRpc, data wshrpc.FileData, opts *wshrpc.RpcOpts) error {
 	_, err := sendRpcRequestCallHelper[any](w, "fileappend", data, opts)
+	return err
+}
+
+// command "filechmod", wshserver.FileChmodCommand
+func FileChmodCommand(w *wshutil.WshRpc, data wshrpc.CommandChmodFileData, opts *wshrpc.RpcOpts) error {
+	_, err := sendRpcRequestCallHelper[any](w, "filechmod", data, opts)
 	return err
 }
 
@@ -689,10 +695,28 @@ func RecordTEventCommand(w *wshutil.WshRpc, data telemetrydata.TEvent, opts *wsh
 	return err
 }
 
+// command "remotechmod", wshserver.RemoteChmodCommand
+func RemoteChmodCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteChmodData, opts *wshrpc.RpcOpts) error {
+	_, err := sendRpcRequestCallHelper[any](w, "remotechmod", data, opts)
+	return err
+}
+
 // command "remotedisconnectfromjobmanager", wshserver.RemoteDisconnectFromJobManagerCommand
 func RemoteDisconnectFromJobManagerCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteDisconnectFromJobManagerData, opts *wshrpc.RpcOpts) error {
 	_, err := sendRpcRequestCallHelper[any](w, "remotedisconnectfromjobmanager", data, opts)
 	return err
+}
+
+// command "remoteextractarchive", wshserver.RemoteExtractArchiveCommand
+func RemoteExtractArchiveCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteExtractArchiveData, opts *wshrpc.RpcOpts) error {
+	_, err := sendRpcRequestCallHelper[any](w, "remoteextractarchive", data, opts)
+	return err
+}
+
+// command "remotefilechunk", wshserver.RemoteFileChunkCommand
+func RemoteFileChunkCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteFileChunkData, opts *wshrpc.RpcOpts) (*wshrpc.CommandRemoteFileChunkRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.CommandRemoteFileChunkRtnData](w, "remotefilechunk", data, opts)
+	return resp, err
 }
 
 // command "remotefilecopy", wshserver.RemoteFileCopyCommand
@@ -741,6 +765,12 @@ func RemoteFileStreamCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteFileStr
 func RemoteFileTouchCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) error {
 	_, err := sendRpcRequestCallHelper[any](w, "remotefiletouch", data, opts)
 	return err
+}
+
+// command "remotefolderarchive", wshserver.RemoteFolderArchiveCommand
+func RemoteFolderArchiveCommand(w *wshutil.WshRpc, data wshrpc.CommandRemoteFolderArchiveData, opts *wshrpc.RpcOpts) (*wshrpc.CommandRemoteFolderArchiveRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.CommandRemoteFolderArchiveRtnData](w, "remotefolderarchive", data, opts)
+	return resp, err
 }
 
 // command "remotegetinfo", wshserver.RemoteGetInfoCommand
@@ -946,6 +976,66 @@ func TestCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) error {
 // command "testmultiarg", wshserver.TestMultiArgCommand
 func TestMultiArgCommand(w *wshutil.WshRpc, arg1 string, arg2 int, arg3 bool, opts *wshrpc.RpcOpts) (string, error) {
 	resp, err := sendRpcRequestCallHelper[string](w, "testmultiarg", wshrpc.MultiArg{Args: []any{arg1, arg2, arg3}}, opts)
+	return resp, err
+}
+
+// command "transfercancel", wshserver.TransferCancelCommand
+func TransferCancelCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) error {
+	_, err := sendRpcRequestCallHelper[any](w, "transfercancel", data, opts)
+	return err
+}
+
+// command "transferclear", wshserver.TransferClearCommand
+func TransferClearCommand(w *wshutil.WshRpc, data wshrpc.CommandTransferClearData, opts *wshrpc.RpcOpts) error {
+	_, err := sendRpcRequestCallHelper[any](w, "transferclear", data, opts)
+	return err
+}
+
+// command "transferlist", wshserver.TransferListCommand
+func TransferListCommand(w *wshutil.WshRpc, opts *wshrpc.RpcOpts) ([]*wshrpc.TransferTaskStatus, error) {
+	resp, err := sendRpcRequestCallHelper[[]*wshrpc.TransferTaskStatus](w, "transferlist", nil, opts)
+	return resp, err
+}
+
+// command "transferpause", wshserver.TransferPauseCommand
+func TransferPauseCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) error {
+	_, err := sendRpcRequestCallHelper[any](w, "transferpause", data, opts)
+	return err
+}
+
+// command "transferremove", wshserver.TransferRemoveCommand
+func TransferRemoveCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) error {
+	_, err := sendRpcRequestCallHelper[any](w, "transferremove", data, opts)
+	return err
+}
+
+// command "transferresume", wshserver.TransferResumeCommand
+func TransferResumeCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) error {
+	_, err := sendRpcRequestCallHelper[any](w, "transferresume", data, opts)
+	return err
+}
+
+// command "transferretry", wshserver.TransferRetryCommand
+func TransferRetryCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) error {
+	_, err := sendRpcRequestCallHelper[any](w, "transferretry", data, opts)
+	return err
+}
+
+// command "transferstartdownload", wshserver.TransferStartDownloadCommand
+func TransferStartDownloadCommand(w *wshutil.WshRpc, data wshrpc.CommandTransferStartDownloadData, opts *wshrpc.RpcOpts) (*wshrpc.CommandTransferStartDownloadRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.CommandTransferStartDownloadRtnData](w, "transferstartdownload", data, opts)
+	return resp, err
+}
+
+// command "transferstartupload", wshserver.TransferStartUploadCommand
+func TransferStartUploadCommand(w *wshutil.WshRpc, data wshrpc.CommandTransferStartUploadData, opts *wshrpc.RpcOpts) (*wshrpc.CommandTransferStartUploadRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.CommandTransferStartUploadRtnData](w, "transferstartupload", data, opts)
+	return resp, err
+}
+
+// command "transferstartuploaddir", wshserver.TransferStartUploadDirCommand
+func TransferStartUploadDirCommand(w *wshutil.WshRpc, data wshrpc.CommandTransferStartUploadDirData, opts *wshrpc.RpcOpts) (*wshrpc.CommandTransferStartUploadDirRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.CommandTransferStartUploadDirRtnData](w, "transferstartuploaddir", data, opts)
 	return resp, err
 }
 

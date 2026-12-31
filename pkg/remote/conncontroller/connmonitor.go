@@ -1,5 +1,6 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-31).
 
 package conncontroller
 
@@ -28,6 +29,7 @@ type ConnMonitor struct {
 	ctx               context.Context
 	cancelFunc        context.CancelFunc
 	inputNotifyCh     chan int64
+	closeRequested    atomic.Bool
 }
 
 func MakeConnMonitor(conn *SSHConn, client *ssh.Client) *ConnMonitor {
@@ -123,6 +125,8 @@ func (cm *ConnMonitor) SendKeepAlive() error {
 			// errors are only returned for network and I/O issues (likely disconnection). do not update last activity time
 			duration := time.Since(startTime).Milliseconds()
 			log.Printf("[conncontroller] conn:%s keepalive error (duration=%dms): %v", cm.Conn.GetName(), duration, err)
+			// Force the transport closed so waitForDisconnect triggers auto-reconnect.
+			cm.forceClose()
 			return
 		}
 		cm.UpdateLastActivityTime()
@@ -130,9 +134,26 @@ func (cm *ConnMonitor) SendKeepAlive() error {
 	return nil
 }
 
+func (cm *ConnMonitor) forceClose() {
+	if !cm.closeRequested.CompareAndSwap(false, true) {
+		return
+	}
+	client := cm.Client
+	if client == nil {
+		return
+	}
+	go func() {
+		defer func() {
+			panichandler.PanicHandler("conncontroller:forceClose", recover())
+		}()
+		_ = client.Close()
+	}()
+}
+
 func (cm *ConnMonitor) checkConnection() {
 	lastActivity := cm.LastActivityTime.Load()
 	if lastActivity == 0 {
+		cm.UpdateLastActivityTime()
 		return
 	}
 	urgent := cm.isUrgent()
@@ -153,6 +174,10 @@ func (cm *ConnMonitor) checkConnection() {
 	timeSinceKeepAlive := cm.getTimeSinceKeepAlive()
 	if timeSinceKeepAlive > stalledThreshold {
 		cm.setConnHealthStatus(ConnHealthStatus_Stalled)
+	}
+	if timeSinceKeepAlive > 20000 {
+		log.Printf("[conncontroller] conn:%s keepalive stalled for %dms, closing connection", cm.Conn.GetName(), timeSinceKeepAlive)
+		cm.forceClose()
 	}
 }
 

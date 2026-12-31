@@ -16,6 +16,10 @@ export function compareFileInfoForSort(
 // Modified by AlicDanclic for WaveTerminal-ZH (2026-12-24).
 
 import { ContextMenuModel } from "@/app/store/contextmenu";
+import { getApi } from "@/app/store/global";
+import { modalsModel } from "@/app/store/modalmodel";
+import { RpcApi } from "@/app/store/wshclientapi";
+import { modeFromModeStr } from "@/app/modals/permissionsmodal";
 import { globalStore } from "@/app/store/jotaiStore";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { useWaveEnv } from "@/app/waveenv/waveenv";
@@ -24,6 +28,7 @@ import { checkKeyPressed, isCharacterKeyEvent } from "@/util/keyutil";
 import { PLATFORM, PlatformMacOS } from "@/util/platformutil";
 import { addOpenMenuItems } from "@/util/previewutil";
 import { fireAndForget } from "@/util/util";
+import { startBatchDownloads, startMixedUploads, waitForTransferCompletion } from "@/util/downloadutil";
 import { formatRemoteUri } from "@/util/waveutil";
 import { offset, useDismiss, useFloating, useInteractions } from "@floating-ui/react";
 import {
@@ -54,7 +59,12 @@ import {
     UploadProgress,
     UploadTreeItem,
 } from "./upload-util";
-import { registerTransferCancelHandler, unregisterTransferCancelHandler, upsertTransfer } from "@/app/store/transfers";
+import {
+    registerTransferCancelHandler,
+    transfersAtom,
+    unregisterTransferCancelHandler,
+    upsertTransfer,
+} from "@/app/store/transfers";
 import {
     cleanMimetype,
     getBestUnit,
@@ -352,6 +362,49 @@ function TableBody({
     const warningBoxRef = useRef<HTMLDivElement>(null);
     const conn = useAtomValue(model.connection);
     const setErrorMsg = useSetAtom(model.errorMsgAtom);
+    const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
+    const lastSelectedIndexRef = useRef<number | null>(null);
+
+    const allRows = table.getRowModel().flatRows;
+    const dotdotRow = allRows.find((row) => row.getValue("name") === "..");
+    const otherRows = allRows.filter((row) => row.getValue("name") !== "..");
+
+    const handleSelectRow = useCallback(
+        (e: React.MouseEvent, finfo: FileInfo, idx: number, isDotDot: boolean) => {
+            setFocusIndex(idx);
+            if (isDotDot) {
+                setSelectedPaths(new Set());
+                lastSelectedIndexRef.current = null;
+                return;
+            }
+            const selectable = otherRows.map((r) => r.original);
+            const pos = selectable.findIndex((item) => item.path === finfo.path);
+            if (e.shiftKey && lastSelectedIndexRef.current != null && pos >= 0) {
+                const start = Math.min(lastSelectedIndexRef.current, pos);
+                const end = Math.max(lastSelectedIndexRef.current, pos);
+                const next = new Set(e.metaKey || e.ctrlKey ? selectedPaths : []);
+                for (let i = start; i <= end; i++) {
+                    next.add(selectable[i].path);
+                }
+                setSelectedPaths(next);
+                return;
+            }
+            if (e.metaKey || e.ctrlKey) {
+                const next = new Set(selectedPaths);
+                if (next.has(finfo.path)) {
+                    next.delete(finfo.path);
+                } else {
+                    next.add(finfo.path);
+                }
+                setSelectedPaths(next);
+                lastSelectedIndexRef.current = pos;
+                return;
+            }
+            setSelectedPaths(new Set([finfo.path]));
+            lastSelectedIndexRef.current = pos;
+        },
+        [otherRows, selectedPaths, setFocusIndex]
+    );
 
     useEffect(() => {
         if (focusIndex === null || !bodyRef.current || !osRef) {
@@ -384,6 +437,30 @@ function TableBody({
             viewport.scrollTo({ top: topVal });
         }
     }, [focusIndex]);
+
+    const openPermissions = useCallback(
+        (items: FileInfo[]) => {
+            if (!items || items.length === 0) {
+                return;
+            }
+            const initialMode = modeFromModeStr(items[0].modestr, items[0].isdir);
+            modalsModel.pushModal("PermissionsModal", {
+                names: items.map((item) => item.name),
+                initialMode,
+                onApply: async (mode: number) => {
+                    const effectiveConn = conn || "local";
+                    for (const item of items) {
+                        await RpcApi.FileChmodCommand(TabRpcClient, {
+                            path: formatRemoteUri(item.path, effectiveConn),
+                            mode,
+                        });
+                    }
+                    model.refreshCallback?.();
+                },
+            });
+        },
+        [conn, model]
+    );
 
     const handleFileContextMenu = useCallback(
         async (e: any, finfo: FileInfo) => {
@@ -432,6 +509,12 @@ function TableBody({
                     click: () => fireAndForget(() => navigator.clipboard.writeText(shellQuote([finfo.path]))),
                 },
             ];
+            if (finfo.name !== "..") {
+                menu.push({
+                    label: t("Permissions…"),
+                    click: () => openPermissions([finfo]),
+                });
+            }
             addOpenMenuItems(menu, conn, finfo);
             menu.push(
                 {
@@ -451,12 +534,74 @@ function TableBody({
             );
             ContextMenuModel.getInstance().showContextMenu(menu, e);
         },
-        [setRefreshVersion, conn]
+        [setRefreshVersion, conn, openPermissions]
     );
 
-    const allRows = table.getRowModel().flatRows;
-    const dotdotRow = allRows.find((row) => row.getValue("name") === "..");
-    const otherRows = allRows.filter((row) => row.getValue("name") !== "..");
+    const handleRowContextMenu = useCallback(
+        (e: any, finfo: FileInfo) => {
+            if (selectedPaths.size > 1 && selectedPaths.has(finfo.path)) {
+                e.preventDefault();
+                e.stopPropagation();
+                const selectedInfos = otherRows
+                    .map((r) => r.original)
+                    .filter((item) => selectedPaths.has(item.path));
+                const menu: ContextMenuItem[] = [
+                    {
+                        label: `${t("Download Selected")} (${selectedInfos.length})`,
+                        click: () => {
+                            const effectiveConn = conn || "local";
+                            fireAndForget(() =>
+                                startBatchDownloads(
+                                    selectedInfos.map((item) => ({
+                                        uri: formatRemoteUri(item.path, effectiveConn),
+                                        conn: effectiveConn,
+                                        name: item.name,
+                                        isDir: item.isdir,
+                                    }))
+                                )
+                            );
+                        },
+                    },
+                    {
+                        label: `${t("Delete Selected")} (${selectedInfos.length})`,
+                        click: () => {
+                            fireAndForget(async () => {
+                                const names = selectedInfos
+                                    .slice(0, 5)
+                                    .map((item) => item.name)
+                                    .join("\n");
+                                const ok = await getApi().showConfirmDialog({
+                                    title: t("Delete Selected"),
+                                    message: `${t("Delete Selected")} (${selectedInfos.length})`,
+                                    detail: selectedInfos.length > 5 ? `${names}\n…` : names,
+                                    confirmLabel: t("Delete"),
+                                    cancelLabel: t("Cancel"),
+                                });
+                                if (!ok) {
+                                    return;
+                                }
+                                setSelectedPaths(new Set());
+                                lastSelectedIndexRef.current = null;
+                                for (const item of selectedInfos) {
+                                    handleFileDelete(model, item.path, item.isdir, setErrorMsg);
+                                }
+                            });
+                        },
+                    },
+                    {
+                        label: `${t("Permissions…")} (${selectedInfos.length})`,
+                        click: () => openPermissions(selectedInfos),
+                    },
+                ];
+                ContextMenuModel.getInstance().showContextMenu(menu, e);
+                return;
+            }
+            setSelectedPaths(new Set([finfo.path]));
+            handleFileContextMenu(e, finfo);
+        },
+        [selectedPaths, otherRows, conn, handleFileContextMenu, openPermissions]
+    );
+
 
     return (
         <div className="dir-table-body" ref={bodyRef}>
@@ -492,7 +637,10 @@ function TableBody({
                         setFocusIndex={setFocusIndex}
                         setSearch={setSearch}
                         idx={0}
-                        handleFileContextMenu={handleFileContextMenu}
+                        handleFileContextMenu={handleRowContextMenu}
+                        handleSelectRow={handleSelectRow}
+                        selected={false}
+                        isDotDot={true}
                         key="dotdot"
                     />
                 )}
@@ -504,7 +652,10 @@ function TableBody({
                         setFocusIndex={setFocusIndex}
                         setSearch={setSearch}
                         idx={dotdotRow ? idx + 1 : idx}
-                        handleFileContextMenu={handleFileContextMenu}
+                        handleFileContextMenu={handleRowContextMenu}
+                        handleSelectRow={handleSelectRow}
+                        selected={selectedPaths.has(row.original.path)}
+                        isDotDot={false}
                         key={idx}
                     />
                 ))}
@@ -520,10 +671,24 @@ type TableRowProps = {
     setFocusIndex: (_: number) => void;
     setSearch: (_: string) => void;
     idx: number;
-    handleFileContextMenu: (e: any, finfo: FileInfo) => Promise<void>;
+    handleFileContextMenu: (e: any, finfo: FileInfo) => void;
+    handleSelectRow: (e: React.MouseEvent, finfo: FileInfo, idx: number, isDotDot: boolean) => void;
+    selected: boolean;
+    isDotDot: boolean;
 };
 
-function TableRow({ model, row, focusIndex, setFocusIndex, setSearch, idx, handleFileContextMenu }: TableRowProps) {
+function TableRow({
+    model,
+    row,
+    focusIndex,
+    setFocusIndex,
+    setSearch,
+    idx,
+    handleFileContextMenu,
+    handleSelectRow,
+    selected,
+    isDotDot,
+}: TableRowProps) {
     const dirPath = useAtomValue(model.statFilePath);
     const connection = useAtomValue(model.connection);
 
@@ -551,7 +716,7 @@ function TableRow({ model, row, focusIndex, setFocusIndex, setSearch, idx, handl
 
     return (
         <div
-            className={clsx("dir-table-body-row", { focused: focusIndex === idx })}
+            className={clsx("dir-table-body-row", { focused: focusIndex === idx, selected: selected && focusIndex !== idx })}
             data-rowindex={idx}
             onDoubleClick={() => {
                 const newFileName = row.getValue("path") as string;
@@ -559,7 +724,7 @@ function TableRow({ model, row, focusIndex, setFocusIndex, setSearch, idx, handl
                 setSearch("");
                 globalStore.set(model.directorySearchActive, false);
             }}
-            onClick={() => setFocusIndex(idx)}
+            onClick={(e) => handleSelectRow(e, row.original, idx, isDotDot)}
             onContextMenu={(e) => handleFileContextMenu(e, row.original)}
             ref={dragRef}
         >
@@ -602,6 +767,13 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
     const uploadFolderInputRef = useRef<HTMLInputElement>(null);
     const [uploads, setUploads] = useState<UploadProgress[]>([]);
     const [uploadBusy, setUploadBusy] = useState(false);
+    const [backendUploadIds, setBackendUploadIds] = useState<string[]>([]);
+    const allTransfers = useAtomValue(transfersAtom);
+    const activeBackendUploads = allTransfers.filter(
+        (item) =>
+            backendUploadIds.includes(item.id) &&
+            (item.state === "waiting" || item.state === "running" || item.state === "paused")
+    );
     const [dragOver, setDragOver] = useState(false);
 
     useEffect(() => {
@@ -828,6 +1000,40 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 return;
             }
             setUploadBusy(true);
+            // Electron 能拿到本地路径时，统一交给后端传输队列（1MB 分块/暂停/重试）
+            const pathItems = items.map((it) => ({
+                ...it,
+                localPath: getApi().getPathForFile?.(it.file) ?? "",
+            }));
+            if (pathItems.length > 0 && pathItems.every((it) => it.localPath.length > 0)) {
+                try {
+                    const effectiveConn = conn || "local";
+                    const ids = await startMixedUploads(
+                        pathItems.map((it) => ({
+                            relPath: it.relPath,
+                            localPath: it.localPath,
+                        })),
+                        effectiveConn,
+                        dirPath
+                    );
+                    setBackendUploadIds(ids);
+                    if (ids.length > 0) {
+                        await waitForTransferCompletion(ids);
+                    }
+                } catch (e) {
+                    console.log("upload failed", e);
+                    setErrorMsg({
+                        status: t("Upload Failed"),
+                        text: `${e}`,
+                        level: "error",
+                    });
+                } finally {
+                    setBackendUploadIds([]);
+                    setUploadBusy(false);
+                    model.refreshCallback?.();
+                }
+                return;
+            }
             setUploads(items.map((it) => ({ name: it.relPath, loaded: 0, total: it.file.size })));
             // 传输中心：每个文件一条记录；取消任意一条会中止整批
             const batchId = crypto.randomUUID();
@@ -1070,21 +1276,31 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                         {t("Drop files to upload")}
                     </div>
                 )}
-                {(uploadBusy || uploads.length > 0) && (
+                {(uploadBusy || uploads.length > 0 || activeBackendUploads.length > 0) && (
                     <div className="relative z-[5] mb-1 flex items-center gap-3 px-2 py-1">
                         <TransferGauge
-                            percent={
-                                uploads.length === 0
-                                    ? null
-                                    : (() => {
-                                          const totalBytes = uploads.reduce((acc, item) => acc + Math.max(item.total, 0), 0);
-                                          const loadedBytes = uploads.reduce(
-                                              (acc, item) => acc + Math.min(item.loaded, Math.max(item.total, 0)),
-                                              0
-                                          );
-                                          return totalBytes > 0 ? Math.round((loadedBytes / totalBytes) * 100) : 100;
-                                      })()
-                            }
+                            percent={(() => {
+                                if (uploads.length > 0) {
+                                    const totalBytes = uploads.reduce((acc, item) => acc + Math.max(item.total, 0), 0);
+                                    const loadedBytes = uploads.reduce(
+                                        (acc, item) => acc + Math.min(item.loaded, Math.max(item.total, 0)),
+                                        0
+                                    );
+                                    return totalBytes > 0 ? Math.round((loadedBytes / totalBytes) * 100) : 100;
+                                }
+                                if (activeBackendUploads.length > 0) {
+                                    const totalBytes = activeBackendUploads.reduce(
+                                        (acc, item) => acc + Math.max(item.total, 0),
+                                        0
+                                    );
+                                    const loadedBytes = activeBackendUploads.reduce(
+                                        (acc, item) => acc + Math.min(item.loaded, Math.max(item.total, 0)),
+                                        0
+                                    );
+                                    return totalBytes > 0 ? Math.round((loadedBytes / totalBytes) * 100) : null;
+                                }
+                                return null;
+                            })()}
                             size={44}
                             label={
                                 uploads.length > 1
@@ -1095,21 +1311,51 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                             }
                         />
                         <div className="flex min-w-0 flex-1 flex-col gap-[2px] text-[11px]">
-                            {uploads.slice(0, 3).map((item) => {
-                                const pct = item.total > 0 ? Math.round((item.loaded / item.total) * 100) : 100;
-                                return (
-                                    <div key={`upload-${item.name}`} className="flex items-center gap-2 min-w-0">
-                                        <span className="min-w-0 flex-1 truncate" style={{ color: "var(--secondary-text-color)" }} title={item.name}>
-                                            {item.name}
-                                        </span>
-                                        <span className="shrink-0 tabular-nums" style={{ color: "var(--main-text-color)" }}>
-                                            {pct}%
-                                        </span>
-                                    </div>
-                                );
-                            })}
-                            {uploads.length > 3 && (
-                                <span style={{ color: "var(--secondary-text-color)" }}>+{uploads.length - 3}…</span>
+                            {uploads.length > 0
+                                ? uploads.slice(0, 3).map((item) => {
+                                      const pct = item.total > 0 ? Math.round((item.loaded / item.total) * 100) : 100;
+                                      return (
+                                          <div key={`upload-${item.name}`} className="flex items-center gap-2 min-w-0">
+                                              <span
+                                                  className="min-w-0 flex-1 truncate"
+                                                  style={{ color: "var(--secondary-text-color)" }}
+                                                  title={item.name}
+                                              >
+                                                  {item.name}
+                                              </span>
+                                              <span
+                                                  className="shrink-0 tabular-nums"
+                                                  style={{ color: "var(--main-text-color)" }}
+                                              >
+                                                  {pct}%
+                                              </span>
+                                          </div>
+                                      );
+                                  })
+                                : activeBackendUploads.slice(0, 3).map((item) => {
+                                      const pct = item.total > 0 ? Math.round((item.loaded / item.total) * 100) : null;
+                                      return (
+                                          <div key={`upload-${item.id}`} className="flex items-center gap-2 min-w-0">
+                                              <span
+                                                  className="min-w-0 flex-1 truncate"
+                                                  style={{ color: "var(--secondary-text-color)" }}
+                                                  title={item.name}
+                                              >
+                                                  {item.name}
+                                              </span>
+                                              <span
+                                                  className="shrink-0 tabular-nums"
+                                                  style={{ color: "var(--main-text-color)" }}
+                                              >
+                                                  {pct != null ? `${pct}%` : "…"}
+                                              </span>
+                                          </div>
+                                      );
+                                  })}
+                            {(uploads.length > 3 || activeBackendUploads.length > 3) && (
+                                <span style={{ color: "var(--secondary-text-color)" }}>
+                                    +{Math.max(uploads.length, activeBackendUploads.length) - 3}…
+                                </span>
                             )}
                         </div>
                     </div>

@@ -93,6 +93,8 @@ type SSHConn struct {
 	LastConnectTime    int64
 	ActiveConnNum      int
 	Monitor            *ConnMonitor // will not be nil
+	manualClose        bool
+	reconnectActive    bool
 }
 
 var ConnServerCmdTemplate = strings.TrimSpace(
@@ -188,6 +190,7 @@ func (conn *SSHConn) Close() error {
 
 	defer conn.FireConnChangeEvent()
 	conn.WithLock(func() {
+		conn.manualClose = true
 		if conn.Status == Status_Connected || conn.Status == Status_Connecting {
 			// if status is init, disconnected, or error don't change it
 			conn.Status = Status_Disconnected
@@ -751,6 +754,7 @@ func (conn *SSHConn) Connect(ctx context.Context, connFlags *wconfig.ConnKeyword
 		} else {
 			conn.Status = Status_Connecting
 			conn.Error = ""
+			conn.manualClose = false
 			connectAllowed = true
 		}
 	})
@@ -981,6 +985,9 @@ func (conn *SSHConn) connectInternal(ctx context.Context, connFlags *wconfig.Con
 		conn.ConnHealthStatus = ConnHealthStatus_Good
 		conn.Monitor = MakeConnMonitor(conn, client)
 	})
+	if monitor := conn.GetMonitor(); monitor != nil {
+		monitor.UpdateLastActivityTime()
+	}
 	go func() {
 		defer func() {
 			panichandler.PanicHandler("conncontroller:waitForDisconnect", recover())
@@ -1023,8 +1030,13 @@ func (conn *SSHConn) waitForDisconnect() {
 		log.Printf("[conn:%s] client.Wait() completed (clean disconnect)", conn.GetName())
 	}
 	conn.lifecycleLock.Lock()
-	defer conn.lifecycleLock.Unlock()
+	manualClose := false
+	shouldReconnect := false
 	conn.WithLock(func() {
+		manualClose = conn.manualClose
+		if conn.LastConnectTime > 0 || conn.Status == Status_Connected {
+			shouldReconnect = true
+		}
 		// disconnects happen for a variety of reasons (like network, etc. and are typically transient)
 		// so we just set the status to "disconnected" here (not error)
 		// don't overwrite any existing error (or error status)
@@ -1036,6 +1048,132 @@ func (conn *SSHConn) waitForDisconnect() {
 		}
 	})
 	conn.closeInternal_withlifecyclelock()
+	conn.lifecycleLock.Unlock()
+	if shouldReconnect && !manualClose {
+		conn.startAutoReconnect()
+	}
+}
+
+func (conn *SSHConn) startAutoReconnect() {
+	started := false
+	conn.WithLock(func() {
+		if conn.manualClose || conn.reconnectActive {
+			return
+		}
+		conn.reconnectActive = true
+		started = true
+	})
+	if !started {
+		return
+	}
+	go func() {
+		defer func() {
+			panichandler.PanicHandler("conncontroller:autoReconnect", recover())
+			conn.WithLock(func() {
+				conn.reconnectActive = false
+			})
+		}()
+		backoffs := []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second, 20 * time.Second, 30 * time.Second, 60 * time.Second}
+		attempt := 0
+		for {
+			conn.WithLock(func() {
+				if conn.manualClose || conn.Status == Status_Connected || conn.Status == Status_Connecting {
+					attempt = -1
+				}
+			})
+			if attempt < 0 {
+				return
+			}
+			delay := backoffs[attempt]
+			if attempt >= len(backoffs)-1 {
+				delay = backoffs[len(backoffs)-1]
+			} else {
+				attempt++
+			}
+			log.Printf("[conncontroller] conn:%s auto-reconnect in %s", conn.GetName(), delay)
+			deadline := time.Now().Add(delay)
+			for time.Now().Before(deadline) {
+				if conn.isManualClosed() {
+					return
+				}
+				time.Sleep(500 * time.Millisecond)
+			}
+			if conn.isManualClosed() {
+				return
+			}
+			ctx, cancelFn := context.WithTimeout(context.Background(), 45*time.Second)
+			err := conn.Connect(ctx, &wconfig.ConnKeywords{})
+			cancelFn()
+			if err == nil {
+				log.Printf("[conncontroller] conn:%s auto-reconnect succeeded", conn.GetName())
+				return
+			}
+			log.Printf("[conncontroller] conn:%s auto-reconnect failed: %v", conn.GetName(), err)
+		}
+	}()
+}
+
+func (conn *SSHConn) isManualClosed() bool {
+	var manual bool
+	conn.WithLock(func() {
+		manual = conn.manualClose
+	})
+	return manual
+}
+
+// CheckConnectionsOnResume verifies all SSH clients after system resume and triggers
+// reconnect for stale/dead connections. Called by NotifySystemResumeCommand.
+func CheckConnectionsOnResume() {
+	globalLock.Lock()
+	conns := make([]*SSHConn, 0, len(clientControllerMap))
+	for _, conn := range clientControllerMap {
+		conns = append(conns, conn)
+	}
+	globalLock.Unlock()
+	for _, conn := range conns {
+		go conn.checkOnResume()
+	}
+}
+
+func (conn *SSHConn) checkOnResume() {
+	defer func() {
+		panichandler.PanicHandler("conncontroller:checkOnResume", recover())
+	}()
+	var manual bool
+	var status string
+	var lastConnect int64
+	conn.WithLock(func() {
+		manual = conn.manualClose
+		status = conn.Status
+		lastConnect = conn.LastConnectTime
+	})
+	if manual {
+		return
+	}
+	client := conn.GetClient()
+	if client == nil {
+		if (status == Status_Disconnected || status == Status_Error || status == Status_Init) && lastConnect > 0 {
+			conn.startAutoReconnect()
+		}
+		return
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := client.SendRequest("keepalive@openssh.com", true, nil)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			log.Printf("[conncontroller] conn:%s resume keepalive failed: %v", conn.GetName(), err)
+			_ = client.Close()
+		} else if monitor := conn.GetMonitor(); monitor != nil {
+			monitor.UpdateLastActivityTime()
+		}
+	case <-time.After(3 * time.Second):
+		log.Printf("[conncontroller] conn:%s resume keepalive timed out, forcing reconnect", conn.GetName())
+		_ = client.Close()
+	}
 }
 
 func (conn *SSHConn) SetWshError(err error) {

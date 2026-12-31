@@ -1,5 +1,6 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-30).
 
 // Generated Code. DO NOT EDIT.
 
@@ -83,6 +84,22 @@ const (
 
 	ConfigKey_PreviewShowHiddenFiles         = "preview:showhiddenfiles"
 	ConfigKey_PreviewDefaultSort             = "preview:defaultsort"
+
+	ConfigKey_DownloadClear                  = "download:*"
+	ConfigKey_DownloadSavePath               = "download:savepath"
+	ConfigKey_DownloadAskEachTime            = "download:askeachtime"
+	ConfigKey_DownloadConflict               = "download:conflict"
+	ConfigKey_DownloadGroupByServer          = "download:groupbyserver"
+	ConfigKey_DownloadAddTimestamp           = "download:addtimestamp"
+	ConfigKey_DownloadAutoRemoveCompleted    = "download:autoremovecompleted"
+
+	ConfigKey_UploadClear                    = "upload:*"
+	ConfigKey_UploadConflict                 = "upload:conflict"
+	ConfigKey_UploadAutoRemoveCompleted      = "upload:autoremovecompleted"
+
+	ConfigKey_TransferClear                  = "transfer:*"
+	ConfigKey_TransferCompressFolders        = "transfer:compressfolders"
+	ConfigKey_TransferMaxConcurrent          = "transfer:maxconcurrent"
 
 	ConfigKey_TabPreset                      = "tab:preset"
 	ConfigKey_TabConfirmClose                = "tab:confirmclose"

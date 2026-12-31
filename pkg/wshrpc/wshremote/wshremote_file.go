@@ -1,9 +1,13 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-30).
 
 package wshremote
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -12,6 +16,8 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -658,6 +664,183 @@ func (*ServerImpl) RemoteFileDeleteCommand(ctx context.Context, data wshrpc.Comm
 			return fmt.Errorf(wshfs.RecursiveRequiredError)
 		}
 		return fmt.Errorf("cannot delete file %q: %w", data.Path, err)
+	}
+	return nil
+}
+
+// RemoteFileChunkCommand reads a small byte range (typically 1MB) from a file.
+// Used by the backend transfer manager for Xterminal-style chunked transfers.
+func (impl *ServerImpl) RemoteFileChunkCommand(ctx context.Context, data wshrpc.CommandRemoteFileChunkData) (*wshrpc.CommandRemoteFileChunkRtnData, error) {
+	if data.Offset < 0 {
+		return nil, fmt.Errorf("invalid chunk offset %d", data.Offset)
+	}
+	if data.Size <= 0 || data.Size > 4*1024*1024 {
+		return nil, fmt.Errorf("invalid chunk size %d", data.Size)
+	}
+	cleanedPath := filepath.Clean(wavebase.ExpandHomeDirSafe(data.Path))
+	file, err := os.Open(cleanedPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return &wshrpc.CommandRemoteFileChunkRtnData{NotFound: true}, nil
+		}
+		return nil, fmt.Errorf("cannot open file %q: %w", data.Path, err)
+	}
+	defer utilfn.GracefulClose(file, "RemoteFileChunkCommand", cleanedPath)
+	finfo, err := file.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("cannot stat file %q: %w", data.Path, err)
+	}
+	if finfo.IsDir() {
+		return nil, fmt.Errorf("cannot read chunk from directory %q", data.Path)
+	}
+	buf := make([]byte, data.Size)
+	n, readErr := file.ReadAt(buf, data.Offset)
+	if readErr != nil && readErr != io.EOF {
+		return nil, fmt.Errorf("cannot read chunk from %q at %d: %w", data.Path, data.Offset, readErr)
+	}
+	buf = buf[:n]
+	return &wshrpc.CommandRemoteFileChunkRtnData{
+		Data64:  base64.StdEncoding.EncodeToString(buf),
+		Size:    finfo.Size(),
+		ModTime: finfo.ModTime().UnixMilli(),
+	}, nil
+}
+
+// RemoteFolderArchiveCommand packages a remote directory into a tar.gz archive in
+// the remote temp directory. The caller downloads the archive as a single file
+// and is responsible for deleting it afterwards.
+func (impl *ServerImpl) RemoteFolderArchiveCommand(ctx context.Context, data wshrpc.CommandRemoteFolderArchiveData) (*wshrpc.CommandRemoteFolderArchiveRtnData, error) {
+	cleanedPath := filepath.Clean(wavebase.ExpandHomeDirSafe(data.Path))
+	finfo, err := os.Stat(cleanedPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return &wshrpc.CommandRemoteFolderArchiveRtnData{NotFound: true}, nil
+		}
+		return nil, fmt.Errorf("cannot stat directory %q: %w", data.Path, err)
+	}
+	if !finfo.IsDir() {
+		return nil, fmt.Errorf("path is not a directory: %q", data.Path)
+	}
+	if _, err := exec.LookPath("tar"); err != nil {
+		return nil, fmt.Errorf("tar-not-available: %w", err)
+	}
+	randStr, err := utilfn.RandomHexString(12)
+	if err != nil {
+		return nil, fmt.Errorf("cannot generate archive name: %w", err)
+	}
+	archivePath := filepath.Join(os.TempDir(), "waveterm-archive-"+randStr+".tar.gz")
+	cmd := exec.CommandContext(ctx, "tar", "-czf", archivePath, "-C", cleanedPath, ".")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		_ = os.Remove(archivePath)
+		errMsg := strings.TrimSpace(stderr.String())
+		if errMsg != "" {
+			return nil, fmt.Errorf("tar archive failed: %w: %s", err, errMsg)
+		}
+		return nil, fmt.Errorf("tar archive failed: %w", err)
+	}
+	archiveInfo, err := os.Stat(archivePath)
+	if err != nil {
+		_ = os.Remove(archivePath)
+		return nil, fmt.Errorf("cannot stat archive %q: %w", archivePath, err)
+	}
+	return &wshrpc.CommandRemoteFolderArchiveRtnData{
+		ArchivePath: archivePath,
+		Size:        archiveInfo.Size(),
+	}, nil
+}
+
+// RemoteExtractArchiveCommand extracts a tar.gz archive into DestPath using pure Go
+// (no dependency on a remote tar executable).
+func (impl *ServerImpl) RemoteExtractArchiveCommand(ctx context.Context, data wshrpc.CommandRemoteExtractArchiveData) error {
+	archivePath := filepath.Clean(wavebase.ExpandHomeDirSafe(data.ArchivePath))
+	destPath := filepath.Clean(wavebase.ExpandHomeDirSafe(data.DestPath))
+	file, err := os.Open(archivePath)
+	if err != nil {
+		return fmt.Errorf("cannot open archive %q: %w", data.ArchivePath, err)
+	}
+	defer utilfn.GracefulClose(file, "RemoteExtractArchiveCommand", archivePath)
+	gzReader, err := gzip.NewReader(file)
+	if err != nil {
+		return fmt.Errorf("cannot read gzip archive: %w", err)
+	}
+	defer gzReader.Close()
+	if err := os.MkdirAll(destPath, 0755); err != nil {
+		return fmt.Errorf("cannot create extraction directory %q: %w", destPath, err)
+	}
+	destAbs, err := filepath.Abs(destPath)
+	if err != nil {
+		return err
+	}
+	tr := tar.NewReader(gzReader)
+	var extracted int64
+	for {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("cannot read tar archive: %w", err)
+		}
+		name := filepath.ToSlash(hdr.Name)
+		name = strings.TrimPrefix(name, "./")
+		name = strings.TrimPrefix(name, "/")
+		if name == "" || name == "." {
+			continue
+		}
+		clean := path.Clean(name)
+		if clean == ".." || strings.HasPrefix(clean, "../") || path.IsAbs(clean) {
+			return fmt.Errorf("unsafe archive entry %q", hdr.Name)
+		}
+		target := filepath.Join(destAbs, filepath.FromSlash(clean))
+		if !strings.HasPrefix(target, destAbs+string(filepath.Separator)) && target != destAbs {
+			return fmt.Errorf("unsafe archive entry %q", hdr.Name)
+		}
+		switch hdr.Typeflag {
+		case tar.TypeDir:
+			if err := os.MkdirAll(target, 0755); err != nil {
+				return fmt.Errorf("cannot create directory %q: %w", clean, err)
+			}
+		case tar.TypeReg:
+			if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+				return fmt.Errorf("cannot create directory for %q: %w", clean, err)
+			}
+			perm := os.FileMode(hdr.Mode).Perm()
+			if perm == 0 {
+				perm = 0644
+			}
+			out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, perm)
+			if err != nil {
+				return fmt.Errorf("cannot create file %q: %w", clean, err)
+			}
+			written, copyErr := io.Copy(out, tr)
+			closeErr := out.Close()
+			if copyErr != nil {
+				return fmt.Errorf("cannot extract file %q: %w", clean, copyErr)
+			}
+			if closeErr != nil {
+				return fmt.Errorf("cannot close extracted file %q: %w", clean, closeErr)
+			}
+			extracted += written
+			if extracted > 16*1024*1024*1024 {
+				return fmt.Errorf("archive exceeds extraction size limit")
+			}
+		case tar.TypeSymlink, tar.TypeLink:
+			// skip links for safety
+		}
+	}
+	return nil
+}
+
+func (impl *ServerImpl) RemoteChmodCommand(ctx context.Context, data wshrpc.CommandRemoteChmodData) error {
+	cleanedPath := filepath.Clean(wavebase.ExpandHomeDirSafe(data.Path))
+	mode := os.FileMode(data.Mode & 0777)
+	if err := os.Chmod(cleanedPath, mode); err != nil {
+		return fmt.Errorf("cannot change permissions of %q: %w", data.Path, err)
 	}
 	return nil
 }

@@ -1,5 +1,6 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-30).
 
 package tsgen
 
@@ -16,11 +17,14 @@ func TestGenerateWaveEventTypes(t *testing.T) {
 	tsTypesMap := make(map[reflect.Type]string)
 	waveEventTypeDecl := GenerateWaveEventTypes(tsTypesMap)
 
-	if !strings.Contains(waveEventTypeDecl, `type WaveEventName = "blockclose"`) {
+	if !strings.Contains(waveEventTypeDecl, "type WaveEventName =") || !strings.Contains(waveEventTypeDecl, `| "blockclose"`) {
 		t.Fatalf("expected WaveEventName declaration, got:\n%s", waveEventTypeDecl)
 	}
 	if !strings.Contains(waveEventTypeDecl, `{ event: "block:jobstatus"; data?: BlockJobStatusData; }`) {
 		t.Fatalf("expected typed block:jobstatus event, got:\n%s", waveEventTypeDecl)
+	}
+	if !strings.Contains(waveEventTypeDecl, `{ event: "transfer"; data?: TransferEventData; }`) {
+		t.Fatalf("expected typed transfer event, got:\n%s", waveEventTypeDecl)
 	}
 	if !strings.Contains(waveEventTypeDecl, `{ event: "route:up"; data?: null; }`) {
 		t.Fatalf("expected null for known no-data event, got:\n%s", waveEventTypeDecl)

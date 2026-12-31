@@ -229,6 +229,55 @@
             "modtime"
           ]
         },
+        "download:*": {
+          "type": "boolean"
+        },
+        "download:savepath": {
+          "type": "string"
+        },
+        "download:askeachtime": {
+          "type": "boolean"
+        },
+        "download:conflict": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "overwrite",
+            "skip"
+          ]
+        },
+        "download:groupbyserver": {
+          "type": "boolean"
+        },
+        "download:addtimestamp": {
+          "type": "boolean"
+        },
+        "download:autoremovecompleted": {
+          "type": "boolean"
+        },
+        "upload:*": {
+          "type": "boolean"
+        },
+        "upload:conflict": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "overwrite",
+            "skip"
+          ]
+        },
+        "upload:autoremovecompleted": {
+          "type": "boolean"
+        },
+        "transfer:*": {
+          "type": "boolean"
+        },
+        "transfer:compressfolders": {
+          "type": "boolean"
+        },
+        "transfer:maxconcurrent": {
+          "type": "integer"
+        },
         "tab:preset": {
           "type": "string"
         },

@@ -1,5 +1,6 @@
 // Copyright 2024, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-30).
 
 .dir-table-container {
     display: flex;
@@ -115,6 +116,20 @@
 
                     &.focused {
                         background-color: rgb(from var(--accent-color) r g b / 0.5);
+                        color: var(--main-text-color);
+
+                        .dir-table-body-cell {
+                            .dir-table-lastmod,
+                            .dir-table-modestr,
+                            .dir-table-size,
+                            .dir-table-type {
+                                color: var(--main-text-color);
+                            }
+                        }
+                    }
+
+                    &.selected {
+                        background-color: rgb(from var(--accent-color) r g b / 0.24);
                         color: var(--main-text-color);
 
                         .dir-table-body-cell {

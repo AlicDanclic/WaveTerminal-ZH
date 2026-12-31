@@ -5,6 +5,7 @@
 import { App } from "@/app/app";
 import { loadMonaco } from "@/app/monaco/monaco-env";
 import { initDownloadProgressTracking } from "@/app/store/download-progress";
+import { initBackendTransfers } from "@/app/store/transfers";
 import { loadBadges } from "@/app/store/badge";
 import { GlobalModel } from "@/app/store/global-model";
 import {
@@ -175,6 +176,7 @@ async function initWave(initOpts: WaveInitOpts) {
         await loadConnStatus();
         await loadBadges();
         initGlobalWaveEventSubs(initOpts);
+        initBackendTransfers(TabRpcClient);
         subscribeToConnEvents();
         if (isMacOS()) {
             const macOSVersion = await RpcApi.MacOSVersionCommand(TabRpcClient);

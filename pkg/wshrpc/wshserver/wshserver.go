@@ -419,6 +419,10 @@ func (ws *WshServer) FileStreamCommand(ctx context.Context, data wshrpc.CommandF
 	return wshfs.FileStream(ctx, data)
 }
 
+func (ws *WshServer) FileChmodCommand(ctx context.Context, data wshrpc.CommandChmodFileData) error {
+	return wshfs.Chmod(ctx, data)
+}
+
 func (ws *WshServer) FileCopyCommand(ctx context.Context, data wshrpc.CommandFileCopyData) error {
 	return wshfs.Copy(ctx, data)
 }
@@ -815,6 +819,7 @@ func (ws *WshServer) DismissWshFailCommand(ctx context.Context, connName string)
 
 func (ws *WshServer) NotifySystemResumeCommand(ctx context.Context) error {
 	log.Printf("NotifySystemResumeCommand called\n")
+	conncontroller.CheckConnectionsOnResume()
 	return nil
 }
 

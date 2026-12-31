@@ -1,5 +1,6 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-30).
 
 // file-related types and methods for wsh rpc calls
 package wshrpc
@@ -25,6 +26,7 @@ type WshRpcFileInterface interface {
 	FileJoinCommand(ctx context.Context, paths []string) (*FileInfo, error)
 	FileListStreamCommand(ctx context.Context, data FileListData) <-chan RespOrErrorUnion[CommandRemoteListEntriesRtnData]
 	FileStreamCommand(ctx context.Context, data CommandFileStreamData) (*FileInfo, error)
+	FileChmodCommand(ctx context.Context, data CommandChmodFileData) error
 }
 
 type WshRpcRemoteFileInterface interface {
@@ -39,6 +41,33 @@ type WshRpcRemoteFileInterface interface {
 	RemoteWriteFileCommand(ctx context.Context, data FileData) error
 	RemoteFileJoinCommand(ctx context.Context, paths []string) (*FileInfo, error)
 	RemoteMkdirCommand(ctx context.Context, path string) error
+	RemoteFileChunkCommand(ctx context.Context, data CommandRemoteFileChunkData) (*CommandRemoteFileChunkRtnData, error)
+	RemoteFolderArchiveCommand(ctx context.Context, data CommandRemoteFolderArchiveData) (*CommandRemoteFolderArchiveRtnData, error)
+	RemoteExtractArchiveCommand(ctx context.Context, data CommandRemoteExtractArchiveData) error
+	RemoteChmodCommand(ctx context.Context, data CommandRemoteChmodData) error
+}
+
+type CommandRemoteFileChunkData struct {
+	Path   string `json:"path"`
+	Offset int64  `json:"offset"`
+	Size   int    `json:"size"`
+}
+
+type CommandRemoteFileChunkRtnData struct {
+	Data64   string `json:"data64,omitempty"`
+	Size     int64  `json:"size,omitempty"`
+	ModTime  int64  `json:"modtime,omitempty"`
+	NotFound bool   `json:"notfound,omitempty"`
+}
+
+type CommandRemoteFolderArchiveData struct {
+	Path string `json:"path"`
+}
+
+type CommandRemoteFolderArchiveRtnData struct {
+	ArchivePath string `json:"archivepath,omitempty"`
+	Size        int64  `json:"size,omitempty"`
+	NotFound    bool   `json:"notfound,omitempty"`
 }
 
 type FileDataAt struct {
@@ -154,4 +183,19 @@ type CommandRemoteFileMultiInfoData struct {
 
 type CommandRemoteListEntriesRtnData struct {
 	FileInfo []*FileInfo `json:"fileinfo,omitempty"`
+}
+
+type CommandRemoteExtractArchiveData struct {
+	ArchivePath string `json:"archivepath"`
+	DestPath    string `json:"destpath"`
+}
+
+type CommandChmodFileData struct {
+	Path string `json:"path"`
+	Mode uint32 `json:"mode"`
+}
+
+type CommandRemoteChmodData struct {
+	Path string `json:"path"`
+	Mode uint32 `json:"mode"`
 }

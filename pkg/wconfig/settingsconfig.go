@@ -1,5 +1,6 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-30).
 
 package wconfig
 
@@ -134,6 +135,22 @@ type SettingsType struct {
 
 	PreviewShowHiddenFiles *bool  `json:"preview:showhiddenfiles,omitempty"`
 	PreviewDefaultSort     string `json:"preview:defaultsort,omitempty" jsonschema:"enum=name,enum=modtime"`
+
+	DownloadClear               bool   `json:"download:*,omitempty"`
+	DownloadSavePath            string `json:"download:savepath,omitempty"`
+	DownloadAskEachTime         *bool  `json:"download:askeachtime,omitempty"`
+	DownloadConflict            string `json:"download:conflict,omitempty" jsonschema:"enum=ask,enum=overwrite,enum=skip"`
+	DownloadGroupByServer       *bool  `json:"download:groupbyserver,omitempty"`
+	DownloadAddTimestamp        *bool  `json:"download:addtimestamp,omitempty"`
+	DownloadAutoRemoveCompleted *bool  `json:"download:autoremovecompleted,omitempty"`
+
+	UploadClear               bool   `json:"upload:*,omitempty"`
+	UploadConflict            string `json:"upload:conflict,omitempty" jsonschema:"enum=ask,enum=overwrite,enum=skip"`
+	UploadAutoRemoveCompleted *bool  `json:"upload:autoremovecompleted,omitempty"`
+
+	TransferClear           bool   `json:"transfer:*,omitempty"`
+	TransferCompressFolders *bool  `json:"transfer:compressfolders,omitempty"`
+	TransferMaxConcurrent   *int64 `json:"transfer:maxconcurrent,omitempty"`
 
 	TabPreset       string `json:"tab:preset,omitempty"`
 	TabConfirmClose bool   `json:"tab:confirmclose,omitempty"`

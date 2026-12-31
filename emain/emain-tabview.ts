@@ -141,6 +141,7 @@ export class WaveTabView extends WebContentsView {
             webPreferences: {
                 preload: path.join(getElectronAppBasePath(), "preload", "index.cjs"),
                 webviewTag: true,
+                backgroundThrottling: false,
             },
         });
         this.createdTs = Date.now();

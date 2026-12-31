@@ -30,6 +30,10 @@ contextBridge.exposeInMainWorld("api", {
     onDownloadProgress: (callback) => {
         ipcRenderer.on("download-progress", (_event, data) => callback(data));
     },
+    showDownloadSaveDialog: (opts) => ipcRenderer.invoke("show-download-save-dialog", opts),
+    showDownloadConflictDialog: (opts) => ipcRenderer.invoke("show-download-conflict-dialog", opts),
+    showConfirmDialog: (opts) => ipcRenderer.invoke("show-confirm-dialog", opts),
+    showItemInFolder: (filePath) => ipcRenderer.send("show-item-in-folder", filePath),
     openExternal: (url) => {
         if (url && typeof url === "string") {
             ipcRenderer.send("open-external", url);

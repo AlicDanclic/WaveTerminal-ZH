@@ -265,6 +265,94 @@ export function initIpcHandlers() {
         event.sender.downloadURL(streamingUrl);
     });
 
+    electron.ipcMain.handle("show-download-save-dialog", async (event, opts: { defaultPath?: string; isdir?: boolean }) => {
+        const win = electron.BrowserWindow.fromWebContents(event.sender);
+        if (opts?.isdir) {
+            const defaultPath = opts.defaultPath ? path.dirname(opts.defaultPath) : electron.app.getPath("downloads");
+            const dialogOpts: Electron.OpenDialogOptions = {
+                title: t("Select Download Folder"),
+                defaultPath,
+                properties: ["openDirectory", "createDirectory"],
+            };
+            const result = win ? await electron.dialog.showOpenDialog(win, dialogOpts) : await electron.dialog.showOpenDialog(dialogOpts);
+            if (result.canceled || !result.filePaths?.length) {
+                return null;
+            }
+            return result.filePaths[0];
+        }
+        const defaultPath = opts?.defaultPath || path.join(electron.app.getPath("downloads"), "download");
+        const dialogOpts: Electron.SaveDialogOptions = { defaultPath };
+        const result = win ? await electron.dialog.showSaveDialog(win, dialogOpts) : await electron.dialog.showSaveDialog(dialogOpts);
+        if (result.canceled || !result.filePath) {
+            return null;
+        }
+        return result.filePath;
+    });
+
+    electron.ipcMain.handle(
+        "show-download-conflict-dialog",
+        async (event, opts: { filename?: string; path?: string; forUpload?: boolean }) => {
+            const win = electron.BrowserWindow.fromWebContents(event.sender);
+            const isZh = electron.app.getLocale().toLowerCase().startsWith("zh");
+            const forUpload = opts?.forUpload === true;
+            const buttons = forUpload
+                ? isZh
+                    ? ["覆盖", "重命名", "跳过", "取消"]
+                    : ["Overwrite", "Rename", "Skip", "Cancel"]
+                : isZh
+                  ? ["覆盖", "重命名", "另存为…", "跳过", "取消"]
+                  : ["Overwrite", "Rename", "Save As…", "Skip", "Cancel"];
+            const messageOpts: Electron.MessageBoxOptions = {
+                type: "question",
+                title: isZh ? "文件已存在" : "File already exists",
+                message: isZh
+                    ? `目标位置已存在同名文件：${opts?.filename ?? ""}`
+                    : `A file with the same name already exists: ${opts?.filename ?? ""}`,
+                detail: opts?.path ?? "",
+                buttons,
+                defaultId: 0,
+                cancelId: buttons.length - 1,
+                noLink: true,
+            };
+            const result = win
+                ? await electron.dialog.showMessageBox(win, messageOpts)
+                : await electron.dialog.showMessageBox(messageOpts);
+            const choices: Array<"overwrite" | "rename" | "saveas" | "skip" | null> = forUpload
+                ? ["overwrite", "rename", "skip", null]
+                : ["overwrite", "rename", "saveas", "skip", null];
+            return choices[result.response] ?? null;
+        }
+    );
+
+    electron.ipcMain.handle(
+        "show-confirm-dialog",
+        async (event, opts: { title?: string; message?: string; detail?: string; confirmLabel?: string; cancelLabel?: string }) => {
+            const win = electron.BrowserWindow.fromWebContents(event.sender);
+            const messageOpts: Electron.MessageBoxOptions = {
+                type: "warning",
+                title: opts?.title ?? "",
+                message: opts?.message ?? "",
+                detail: opts?.detail ?? "",
+                buttons: [opts?.confirmLabel ?? "OK", opts?.cancelLabel ?? "Cancel"],
+                defaultId: 1,
+                cancelId: 1,
+                noLink: true,
+            };
+            const result = win
+                ? await electron.dialog.showMessageBox(win, messageOpts)
+                : await electron.dialog.showMessageBox(messageOpts);
+            return result.response === 0;
+        }
+    );
+
+    electron.ipcMain.on("show-item-in-folder", (event, filePath: string) => {
+        if (!filePath) {
+            return;
+        }
+        const expanded = filePath.startsWith("~") ? path.join(electron.app.getPath("home"), filePath.slice(1)) : filePath;
+        electron.shell.showItemInFolder(expanded);
+    });
+
     electron.ipcMain.on("get-cursor-point", (event) => {
         const tabView = getWaveTabViewByWebContentsId(event.sender.id);
         if (tabView == null) {

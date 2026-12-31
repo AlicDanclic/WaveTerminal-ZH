@@ -1,5 +1,6 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-31).
 
 import { type WebSocket, newWebSocket } from "@/util/wsutil";
 import debug from "debug";
@@ -47,6 +48,8 @@ class WSControl {
     eoOpts: ElectronOverrideOpts;
     noReconnect: boolean = false;
     onOpenTimeoutId: NodeJS.Timeout = null;
+    lastMessageTime: number = 0;
+    wakeHandlersInstalled: boolean = false;
 
     constructor(
         baseHostPort: string,
@@ -59,7 +62,44 @@ class WSControl {
         this.stableId = stableId;
         this.open = false;
         this.eoOpts = electronOverrideOpts;
+        this.lastMessageTime = Date.now();
         setInterval(this.sendPing.bind(this), 5000);
+        this.installWakeHandlers();
+    }
+
+    installWakeHandlers() {
+        if (this.wakeHandlersInstalled || typeof window === "undefined") {
+            return;
+        }
+        this.wakeHandlersInstalled = true;
+        const wake = () => this.handleWake();
+        window.addEventListener("online", wake);
+        window.addEventListener("focus", wake);
+        if (typeof document !== "undefined") {
+            document.addEventListener("visibilitychange", () => {
+                if (document.visibilityState === "visible") {
+                    wake();
+                }
+            });
+        }
+    }
+
+    handleWake() {
+        if (this.noReconnect) {
+            return;
+        }
+        this.reconnectTimes = 0;
+        this.lastReconnectTime = 0;
+        if (!this.open && !this.opening) {
+            this.connectNow("wake");
+        } else if (this.open) {
+            if (Date.now() - this.lastMessageTime > 20000) {
+                dlog("ws stale after wake, forcing reconnect");
+                this.reconnect(true);
+            } else {
+                this.sendPing();
+            }
+        }
     }
 
     shutdown() {
@@ -107,8 +147,7 @@ class WSControl {
         }
         this.reconnectTimes++;
         if (this.reconnectTimes > 20) {
-            dlog("cannot connect, giving up");
-            return;
+            dlog("many reconnect attempts, continuing with 60s backoff");
         }
         const timeoutArr = [0, 0, 2, 5, 10, 10, 30, 60];
         let timeout = 60;
@@ -147,6 +186,7 @@ class WSControl {
         dlog("connection open");
         this.open = true;
         this.opening = false;
+        this.lastMessageTime = Date.now();
         this.onOpenTimeoutId = setTimeout(() => {
             this.reconnectTimes = 0;
             dlog("clear reconnect times");
@@ -172,6 +212,7 @@ class WSControl {
     }
 
     onmessage(event: MessageEvent) {
+        this.lastMessageTime = Date.now();
         let eventData = null;
         if (event.data != null) {
             eventData = JSON.parse(event.data);
@@ -198,6 +239,11 @@ class WSControl {
 
     sendPing() {
         if (!this.open) {
+            return;
+        }
+        if (Date.now() - this.lastMessageTime > 30000) {
+            dlog("ws heartbeat timeout, forcing reconnect");
+            this.reconnect(true);
             return;
         }
         this.wsConn.send(JSON.stringify({ type: "ping", stime: Date.now() }));

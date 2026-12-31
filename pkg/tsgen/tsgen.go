@@ -1,5 +1,6 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
+// Modified by AlicDanclic for WaveTerminal-ZH (2026-12-30).
 
 package tsgen
 
@@ -53,6 +54,8 @@ var ExtraTypes = []any{
 	waveobj.ObjRTInfo{},
 	wconfig.AIModeConfigUpdate{},
 	wshrpc.BlockJobStatusData{},
+	wshrpc.TransferEventData{},
+	wshrpc.TransferTaskStatus{},
 }
 
 // add extra type unions to generate here

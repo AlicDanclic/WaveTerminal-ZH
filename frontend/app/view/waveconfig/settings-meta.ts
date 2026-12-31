@@ -10,6 +10,7 @@ export type SettingsGroupId =
     | "window"
     | "app"
     | "editor"
+    | "transfer"
     | "web"
     | "ai"
     | "conn"
@@ -45,6 +46,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     { id: "window", label: "Window & Appearance", icon: "fa-window-maximize" },
     { id: "app", label: "Application", icon: "fa-sliders" },
     { id: "editor", label: "Editor & Preview", icon: "fa-pen-to-square" },
+    { id: "transfer", label: "Transfer & Download", icon: "fa-download" },
     { id: "web", label: "Web", icon: "fa-globe" },
     { id: "ai", label: "Wave AI", icon: "fa-wand-magic-sparkles" },
     { id: "conn", label: "Connections", icon: "fa-network-wired" },
@@ -525,6 +527,92 @@ export const SETTINGS_META: SettingMeta[] = [
             { value: "name", label: "Name" },
             { value: "modtime", label: "Modified Time" },
         ],
+    },
+
+    // ────────────────────────────────────────────── 文件传输 / 下载
+    {
+        key: "download:savepath",
+        group: "transfer",
+        label: "Download Save Directory",
+        desc: "Default directory for downloaded files. Leave empty to use the system Downloads folder.",
+        control: "text",
+        placeholder: "~/Downloads",
+    },
+    {
+        key: "download:askeachtime",
+        group: "transfer",
+        label: "Ask Where to Save Each Download",
+        desc: "Show a save dialog before every download instead of saving to the default directory.",
+        control: "toggle",
+    },
+    {
+        key: "download:conflict",
+        group: "transfer",
+        label: "File Conflict Handling",
+        desc: "What to do when a file with the same name already exists at the destination.",
+        control: "select",
+        options: [
+            { value: "ask", label: "Ask Every Time" },
+            { value: "overwrite", label: "Overwrite" },
+            { value: "skip", label: "Skip" },
+        ],
+    },
+    {
+        key: "download:groupbyserver",
+        group: "transfer",
+        label: "Group Downloads by Server",
+        desc: "Create a subdirectory named after the connection for each server's downloads.",
+        control: "toggle",
+    },
+    {
+        key: "download:addtimestamp",
+        group: "transfer",
+        label: "Add Timestamp Directory",
+        desc: "Include a timestamp folder in the download path to avoid name conflicts.",
+        control: "toggle",
+    },
+    {
+        key: "download:autoremovecompleted",
+        group: "transfer",
+        label: "Remove Completed Downloads Automatically",
+        desc: "Remove download tasks from the transfer list after they finish.",
+        control: "toggle",
+    },
+    {
+        key: "upload:conflict",
+        group: "transfer",
+        label: "Upload Conflict Handling",
+        desc: "What to do when the destination already has a file with the same name.",
+        control: "select",
+        options: [
+            { value: "ask", label: "Ask Every Time" },
+            { value: "overwrite", label: "Overwrite" },
+            { value: "skip", label: "Skip" },
+        ],
+    },
+    {
+        key: "upload:autoremovecompleted",
+        group: "transfer",
+        label: "Remove Completed Uploads Automatically",
+        desc: "Remove upload tasks from the transfer list after they finish.",
+        control: "toggle",
+    },
+    {
+        key: "transfer:compressfolders",
+        group: "transfer",
+        label: "Compress Folder Transfers",
+        desc: "Package remote folders with tar before downloading and extract them locally.",
+        control: "toggle",
+    },
+    {
+        key: "transfer:maxconcurrent",
+        group: "transfer",
+        label: "Concurrent Transfers",
+        desc: "Maximum number of transfers running at the same time.",
+        control: "number",
+        min: 1,
+        max: 16,
+        step: 1,
     },
 
     // ────────────────────────────────────────────── Web
